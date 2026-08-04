@@ -226,13 +226,27 @@ class ModelName:
         )
 
 
-def headstamp_filename(cartridge: str, stamp: str, ext: str = "png") -> str:
-    """Name a headstamp height map.
+#: Map kinds. Height is canonical; the normal is derived from it.
+MAP_HEIGHT = "height"
+MAP_NORMAL = "normal"
+MAP_KINDS = (MAP_HEIGHT, MAP_NORMAL)
+
+
+def headstamp_filename(
+    cartridge: str, stamp: str, kind: str = MAP_HEIGHT, ext: str = "png"
+) -> str:
+    """Name a headstamp map.
 
     Deliberately not a `ModelName`: a headstamp carries a stamp variant but no
     LOD, because one map serves both poly levels. Do not generate per-LOD
     duplicates.
+
+    The height map takes the bare name because it is the source of truth; the
+    derived normal is suffixed.
     """
     validate_slug(cartridge, field="cartridge")
     validate_slug(stamp, field="stamp")
-    return f"{cartridge}_{HEADSTAMP_PART}_{stamp}.{ext.lstrip('.')}"
+    if kind not in MAP_KINDS:
+        raise NamingError(f"unknown map kind {kind!r}, expected one of {MAP_KINDS}")
+    suffix = "" if kind == MAP_HEIGHT else f"_{kind}"
+    return f"{cartridge}_{HEADSTAMP_PART}_{stamp}{suffix}.{ext.lstrip('.')}"

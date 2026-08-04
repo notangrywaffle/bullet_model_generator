@@ -180,6 +180,42 @@ def _draw_nato_cross(
     pen.rectangle([cx - bar / 2, cy - arm, cx + bar / 2, cy + arm], fill=fill)
 
 
+@dataclass(frozen=True)
+class Layout:
+    """Where the text actually ends up, after fitting it to the annulus."""
+
+    head_radius: float
+    primer_radius: float
+    font_px: int
+    text_radius: float
+
+
+def layout_of(spec: StampSpec, size: int, primer_fraction: float) -> Layout:
+    """Fit the stamp to the annulus between the primer and the rim.
+
+    Kept separate from the drawing so the designer's copy of this arithmetic can
+    be diffed against it directly -- see `tests/test_stamp_parity.py`. The two
+    renderers drawing differently is survivable; the two disagreeing about
+    *where* things go is not, because that is what the preview is for.
+
+    Text is fitted rather than placed where asked: a stamp that strays inside
+    the primer is invisible on a loaded round, and one past the rim falls off
+    the model. Glyphs drawn inward extend toward the centre from their baseline
+    by about a cap height, which is why the inner limit allows a whole font
+    size.
+    """
+    head_radius = size / 2.0
+    primer_radius = head_radius * primer_fraction
+    annulus = head_radius - primer_radius
+
+    font_px = max(6, int(min(size * spec.font_size, annulus * 0.45)))
+    inner_limit = primer_radius + font_px
+    outer_limit = head_radius - font_px * 0.75
+    text_radius = min(max(head_radius * spec.text_radius, inner_limit), outer_limit)
+
+    return Layout(head_radius, primer_radius, font_px, text_radius)
+
+
 def render_height(
     spec: StampSpec,
     size: int = DEFAULT_SIZE,
@@ -200,23 +236,10 @@ def render_height(
     if spec.is_empty():
         return Image.new("L", (size, size), SURFACE)
 
-    # Everything legible has to live in the annulus between the primer and the
-    # rim. Fit the text to that band rather than trusting the requested values:
-    # a stamp that strays inside the primer is invisible on a loaded round, and
-    # one that strays past the rim falls off the model entirely.
-    head_radius = size / 2.0
-    primer_radius = head_radius * primer_fraction
-    annulus = head_radius - primer_radius
-
-    font_px = max(6, int(min(size * spec.font_size, annulus * 0.45)))
+    layout = layout_of(spec, size, primer_fraction)
+    font_px = layout.font_px
+    text_radius = layout.text_radius
     font = load_font(font_px, font_path)
-
-    # Glyphs drawn inward extend toward the centre from their baseline by about
-    # a cap height, and outward glyphs extend the other way, so the baseline
-    # itself has to sit clear of both limits.
-    inner_limit = primer_radius + font_px
-    outer_limit = head_radius - font_px * 0.75
-    text_radius = min(max(head_radius * spec.text_radius, inner_limit), outer_limit)
 
     depth = int(round(max(0.0, min(1.0, spec.depth)) * SURFACE))
 

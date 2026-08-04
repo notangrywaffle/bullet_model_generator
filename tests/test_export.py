@@ -125,8 +125,11 @@ def test_cli_regenerates_the_manifest_set(tmp_path):
     assert main(["--output", out, "--quiet"]) == 0
 
     written = sorted(f for f in os.listdir(out) if f.endswith(".obj"))
-    assert "9x19_case_lod0.obj" in written
-    assert "9x19_round_fmj_lod1.obj" in written
+    # Cases and rounds carry case geometry, so they are tagged with the variant
+    # that produced them; projectiles and primers are shared.
+    assert "9x19_case_federal_lod0.obj" in written
+    assert "9x19_round_fmj_federal_lod1.obj" in written
+    assert "9x19_projectile_fmj_lod0.obj" in written
     # Primers are shared, so there is one per size rather than one per cartridge.
     assert "primer_small_lod0.obj" in written
     assert not any(f.startswith("9x19_primer") for f in written)
@@ -142,7 +145,7 @@ def test_cli_can_narrow_to_a_single_model(tmp_path):
     out = os.path.join(tmp_path, "one")
     assert main(["--output", out, "--quiet", "--cartridge", "9x19", "--lod", "1"]) == 0
     written = {f for f in os.listdir(out) if f.endswith(".obj")}
-    assert "9x19_case_lod1.obj" in written
+    assert "9x19_case_federal_lod1.obj" in written
     assert not any("lod0" in f for f in written)
     assert not any(f.startswith("5-56") for f in written)
 

@@ -20,20 +20,41 @@ Import any `.obj` into Blender; the `.mtl` beside it carries the colours.
 ```bash
 .venv/bin/python -m bulletgen --list                     # what's available
 .venv/bin/python -m bulletgen --cartridge 9x19 --lod 1   # just one, while iterating
-.venv/bin/python -m bulletgen --groove-style chamfered   # try a different case head
+.venv/bin/python -m bulletgen preview                    # designer, with live 3D preview
 .venv/bin/python -m pytest -q                            # verify
 ```
 
-## Extractor groove styles
+## Designer
 
-Real cases differ in how the extractor groove is cut — square, chamfered, radiused,
-long-tapered. That is a manufacturer trait rather than a property of the cartridge:
-standards fix the groove diameter and bounds, but the corner profile is the shape of
-the form tool. Pick one with `--groove-style`, or set `groove_style` per cartridge in
+`bulletgen preview` builds the untextured preview assets, serves the designer and
+opens it. Type a brand name and the headstamp updates on the model as you go;
+switch the extractor groove style, case finish or projectile type and the preview
+follows. Saving writes the variant into `manifest.toml` and renders its headstamp
+maps — run `bulletgen` afterwards to build its models.
+
+Models are never generated in the browser. Geometry is loaded from the prebuilt
+preview set; stamp, normal map and finish are applied on top at runtime.
+
+## Variants
+
+A variant is a manufacturer: it binds an extractor groove style, a case finish and a
+headstamp, because those are all things a real manufacturer decides. They live in
 `manifest.toml`.
 
-The face the extractor actually grips stays near perpendicular in every style, since
-that one is functional rather than cosmetic.
+```toml
+[variants.lc]
+name = "Lake City"
+groove_style = "chamfered"
+finish = "brass"
+cartridges = ["5-56x45"]
+stamp = { manufacturer = "LC", calibre = "5.56MM", year = "12", nato_cross = true }
+```
+
+Groove styles are `square`, `chamfered`, `radiused` and `tapered`. Real cases differ
+here because standards fix the groove diameter and bounds but not the corner profile,
+which is the shape of the form tool that cut it. The face the extractor actually grips
+stays near perpendicular in every style, since that one is functional rather than
+cosmetic.
 
 ## What it produces
 
@@ -42,10 +63,12 @@ Currently 9×19mm Parabellum, 5.56×45mm NATO and .38 Special — one per case f
 armour piercing projectiles.
 
 ```
-9x19_case_lod0.obj              case alone, hollow, with primer pocket and flash hole
-9x19_projectile_fmj_lod0.obj    projectile alone
-9x19_round_fmj_lod0.obj         assembled, as three separable groups
-primer_small_lod0.obj           shared across every cartridge of that primer size
+9x19_case_federal_lod0.obj          case alone, hollow, with primer pocket and flash hole
+9x19_projectile_fmj_lod0.obj        projectile alone, shared across variants
+9x19_round_fmj_federal_lod0.obj     assembled, as three separable groups
+9x19_headstamp_federal.png          headstamp height map
+9x19_headstamp_federal_normal.png   derived normal map
+primer_small_lod0.obj               shared across every cartridge of that primer size
 ```
 
 `lod0` is the high-poly variant, `lod1` the low-poly one.
@@ -65,6 +88,6 @@ why the filename slug is stored explicitly rather than derived.
 
 ## Not built yet
 
-Headstamp textures and the stamp designer page, fired-case variants, and the belted
+Fired-case variants, soot, skiving on hollow points, texture atlasing, and the belted
 and rebated-rim case families. All have reserved slots in the naming scheme and spec
 format, so none is blocked.
