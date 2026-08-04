@@ -185,6 +185,52 @@ def test_the_size_guard_catches_an_oversized_file(site, tmp_path):
     assert _oversized(site) == []
 
 
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COMMITTED_SITE = os.path.join(REPO, "site")
+
+
+def test_the_committed_site_is_not_stale():
+    """`site/` is build output that lives in version control, so it can rot.
+
+    Committing it is what makes `git pull` on another machine produce a
+    deployable page. The cost is that every file in it except catalogue.json is
+    a copy of something in `tools/designer/`, and nothing stops the two
+    diverging -- edit the designer, forget to rebuild, and the deployed page
+    keeps serving the old one. That failure is silent and survives review,
+    because the diff looks complete.
+
+    So: if the committed copy exists, it must match its source. Skipped when it
+    does not, which is only true if someone has deleted it.
+    """
+    if not os.path.isdir(COMMITTED_SITE):
+        pytest.skip("site/ has not been built -- run scripts/build-site.sh")
+
+    from bulletgen.site import IGNORED
+
+    stale = []
+    for directory, dirnames, filenames in os.walk(DESIGNER := os.path.join(
+        REPO, "tools", "designer"
+    )):
+        ignored = IGNORED(directory, dirnames + filenames)
+        dirnames[:] = [d for d in dirnames if d not in ignored]
+        for name in filenames:
+            if name in ignored:
+                continue
+            rel = os.path.relpath(os.path.join(directory, name), DESIGNER)
+            deployed = os.path.join(COMMITTED_SITE, rel)
+            if not os.path.exists(deployed):
+                stale.append(f"{rel} is missing from site/")
+                continue
+            with open(os.path.join(directory, name), "rb") as a, open(deployed, "rb") as b:
+                if a.read() != b.read():
+                    stale.append(f"{rel} differs from tools/designer/{rel}")
+
+    assert not stale, (
+        "the committed site/ is out of date -- run scripts/build-site.sh:\n  "
+        + "\n  ".join(stale)
+    )
+
+
 def test_preview_mode_offers_no_full_archive():
     """Locally the same set is already in exported_models/; a link would be odd."""
     from bulletgen.server import _catalogue

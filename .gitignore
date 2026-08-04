@@ -165,7 +165,12 @@ venv.bak/
 .ropeproject
 
 # mkdocs documentation
-/site
+#
+# `/site` was here from the standard Python .gitignore template. mkdocs builds
+# into that directory -- but this project has no mkdocs, and `bulletgen site`
+# builds into `site/`, so the inherited rule was silently excluding the entire
+# deployable site. Removed rather than negated; see the bulletgen section below
+# for what is actually ignored under site/.
 
 # mypy
 .mypy_cache/
@@ -221,10 +226,15 @@ __marimo__/
 .DS_Store
 
 # bulletgen
-# Build output from `bulletgen site`. Ignored on the assumption the site is
-# rebuilt at deploy time; if you would rather deploy by `git pull`, drop this
-# line and commit the directory.
-site/
+#
+# `site/` IS committed, so that a `git pull` on another machine gives you the
+# deployable page. Its models are not: they are 85 MB of zip across 130 files,
+# they are binary so git cannot delta them, and every rebuild rewrites all of
+# them -- so each commit would add another ~85 MB to history, permanently.
+#
+# Regenerate them with `scripts/build-site.sh`. That is the one step between a
+# fresh clone and a servable site.
+site/models/
 
 # Generated models. This was briefly an open question -- at 7 MB, committing
 # them so a deploy is a `git pull` was defensible. It is not open any more: the
