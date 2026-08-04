@@ -51,3 +51,82 @@ body_material = "copper"
 base_material = "steel"
 tip_material = "tip-black"
 tip_fraction = 0.30
+
+# -- the wadcutter family -------------------------------------------------
+#
+# `flat` noses are truncated cones, not curves, so they carry their own two
+# proportions instead of the cartridge's ogive length and meplat: those are
+# derived for a pointed bullet and mean nothing here. Both are fractions --
+# `nose_fraction` of the projectile length, `meplat_fraction` of the bullet
+# diameter.
+#
+# Revolver calibres only. There is no 5.56 wadcutter; the manifest lists which
+# types each cartridge actually loads rather than taking a cross product.
+
+[types.wc]
+slug = "wc"
+name = "Wadcutter"
+nose = "flat"
+# Plain lead, not jacketed: a target load driven slowly enough not to need one.
+body_material = "lead"
+base_material = "lead"
+nose_fraction = 0.07             # barely more than a bevel
+meplat_fraction = 0.88           # very nearly the full diameter
+# A .38 wadcutter is a 148gr bullet where the cartridge's nominal length is
+# fitted to a 158gr one, and a cylinder that long comes out near 200gr. Scaled
+# to match: 148gr of lead at 11.3 g/cm3 is 849mm3, against 1140mm3 unscaled.
+length_fraction = 0.744
+# Seated flush with the case mouth, which is the other half of what makes it a
+# wadcutter -- a flat face cuts a clean round hole in a paper target instead of
+# tearing one, so it can be scored without argument.
+seated_flush = true
+
+[types.swc]
+slug = "swc"
+name = "Semi-wadcutter"
+nose = "flat"
+body_material = "lead"
+base_material = "lead"
+nose_fraction = 0.34
+meplat_fraction = 0.55
+# 158gr, the standard revolver semi-wadcutter, against 174gr unscaled.
+length_fraction = 0.906
+# Not flush: the SWC protrudes, and its sharp shoulder does the hole-cutting.
+
+# -- coloured and specialist tips -----------------------------------------
+#
+# These need no new geometry at all: each is an ogive with a different split of
+# material regions, which is exactly what `tip_material` and `tip_fraction`
+# already express.
+
+[types.bt]
+slug = "bt"
+name = "Ballistic tip"
+nose = "ogive"
+body_material = "copper"
+base_material = "lead"
+# A moulded polymer cone in the nose: it sharpens the profile for flight and
+# drives back into the core on impact to start expansion.
+tip_material = "polymer"
+tip_fraction = 0.45
+
+[types.tracer]
+slug = "tracer"
+name = "Tracer"
+nose = "ogive"
+body_material = "copper"
+base_material = "lead"
+# Red or orange tip is the US convention for a tracer. The pyrotechnic charge
+# itself is in the base and is not visible from outside.
+tip_material = "tip-red"
+tip_fraction = 0.22
+
+[types.frangible]
+slug = "frangible"
+name = "Frangible"
+nose = "ogive"
+# Sintered powdered metal all the way through -- no jacket and no lead core, so
+# it breaks up against steel instead of ricocheting. The matte surface is what
+# distinguishes it visually.
+body_material = "frangible"
+base_material = "frangible"

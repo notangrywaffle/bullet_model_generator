@@ -116,3 +116,425 @@ flash_hole_diameter = 1.70
 projectile_length = 17.82          # 158gr round nose, mass-calibrated
 projectile_meplat_diameter = 2.60
 projectile_boat_tail_length = 0.0
+
+[cartridges.45-acp]
+slug = "45-acp"
+name = ".45 ACP"
+family = "rimless-straight"
+primer = "large"
+
+[cartridges.45-acp.published]
+source = "SAAMI / CIP, via Wikipedia infobox (en.wikipedia.org/wiki/.45_ACP)"
+bullet_diameter = 11.50
+neck_diameter = 12.00
+base_diameter = 12.10
+rim_diameter = 12.20
+rim_thickness = 1.20
+case_length = 22.80
+overall_length = 32.40
+case_capacity_mm3 = 1700.0    # 1.62-1.78 cm3 quoted; midpoint
+
+[cartridges.45-acp.modelled]
+# Rimless straight-wall, like 9x19 but far larger and at half the pressure.
+groove_diameter = 10.60       # 0.876 of base diameter, matching 9x19 and 5.56
+groove_start = 1.20           # forward face of the rim
+groove_end = 3.00
+web_thickness = 1.80          # thicker than 9x19: bigger head, more brass
+wall_thickness_base = 0.60
+flash_hole_diameter = 1.60    # large primer
+# 230 gr at an assumed 10.75 g/cm3 (lead core, copper jacket) -- the same
+# assumption as 9x19, which is the same construction at a different size.
+projectile_length = 16.82          # 230gr FMJ, mass-calibrated
+projectile_meplat_diameter = 3.00  # a broad flat: the .45 is famously blunt
+projectile_boat_tail_length = 0.0
+
+[cartridges.308-win]
+slug = "308-win"
+name = ".308 Winchester"
+family = "rimless-bottleneck"
+primer = "large"
+
+[cartridges.308-win.published]
+source = "SAAMI / CIP, via Wikipedia infobox (en.wikipedia.org/wiki/.308_Winchester)"
+bullet_diameter = 7.82
+neck_diameter = 8.72
+shoulder_diameter = 11.53
+base_diameter = 11.96
+rim_diameter = 12.01
+rim_thickness = 1.37
+case_length = 51.20
+overall_length = 71.10
+shoulder_half_angle_deg = 20.0   # quoted as alpha/2, the American convention
+case_capacity_mm3 = 3600.0
+
+[cartridges.308-win.modelled]
+groove_diameter = 10.50       # 0.878 of base diameter
+groove_start = 1.37
+groove_end = 3.20
+web_thickness = 3.00          # full-power rifle brass, thicker again than 5.56
+wall_thickness_base = 0.85
+flash_hole_diameter = 2.00
+neck_length = 7.70                 # base of neck to case mouth
+# 150 gr at an assumed 10.75 g/cm3 (lead core, copper jacket -- no steel
+# penetrator, so denser than the M855 assumption used for 5.56).
+projectile_length = 27.72          # 150gr FMJ, mass-calibrated
+projectile_meplat_diameter = 0.70
+projectile_boat_tail_length = 2.00
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.357-mag]
+slug = "357-mag"
+name = ".357 Magnum"
+family = "rimmed"
+primer = "small"
+
+[cartridges.357-mag.published]
+# The infobox quotes millimetres directly here, rounded to 0.1mm, rather than
+# the inch figures converted for .38 Special. Left as published.
+source = "SAAMI / CIP, via Wikipedia infobox (en.wikipedia.org/wiki/.357_Magnum)"
+bullet_diameter = 9.10
+neck_diameter = 9.60
+base_diameter = 9.60          # straight wall
+rim_diameter = 11.20
+rim_thickness = 1.50
+case_length = 33.00
+overall_length = 40.00
+case_capacity_mm3 = 1700.0
+
+[cartridges.357-mag.modelled]
+# Rimmed, so no extractor groove -- the flange is what the star extractor grips.
+# Dimensionally a .38 Special lengthened by 3.66mm, which is exactly what it is:
+# the longer case exists so a .357 cannot chamber in a .38-only revolver.
+web_thickness = 1.70          # thicker than .38: it runs at three times the pressure
+wall_thickness_base = 0.55
+flash_hole_diameter = 1.70
+# 158 gr at an assumed 10.75 g/cm3 (jacketed, unlike the .38's plain lead).
+projectile_length = 17.19          # 158gr JSP, mass-calibrated
+projectile_meplat_diameter = 2.20
+projectile_boat_tail_length = 0.0
+
+[cartridges.22-lr]
+slug = "22-lr"
+name = ".22 Long Rifle"
+family = "rimmed"
+# Rimfire: the priming compound is spun into the rim itself, so there is no
+# primer cup, no pocket and no flash hole. `naming.py` and the case builder
+# both take this branch on the primer being "none".
+primer = "none"
+
+[cartridges.22-lr.published]
+source = "SAAMI, via Wikipedia infobox (en.wikipedia.org/wiki/.22_Long_Rifle)"
+bullet_diameter = 5.70        # quoted as 5.70-5.73; heeled, so this is also...
+neck_diameter = 5.70          # ...the outside of the case at the mouth
+base_diameter = 5.70
+rim_diameter = 7.10
+rim_thickness = 1.10
+case_length = 15.60
+overall_length = 25.40
+
+[cartridges.22-lr.modelled]
+# Rimmed, so no extractor groove.
+web_thickness = 1.10          # thin: a rimfire case has to be soft enough to
+                              # crush at the rim when the firing pin lands
+wall_thickness_base = 0.35
+# No flash_hole_diameter: there is no flash hole to size.
+#
+# The heel is the part that makes a rimfire work: the bullet's visible body is
+# as wide as the outside of the case, and a narrower heel drops inside. That is
+# why the bullet and neck diameters above are identical, and why the case wall
+# comes from the heel rather than from the bullet. Not published in the
+# infobox, so modelled: .175 in is the commonly cited heel diameter, which
+# implies a 0.63mm wall at the mouth.
+projectile_heel_diameter = 4.45
+projectile_heel_length = 2.80
+# 40 gr at an assumed 11.30 g/cm3 (plain lead, unjacketed). The exposed length
+# is fixed at 9.80mm by the published figures, so length = heel + exposed and
+# the mass is trimmed with the meplat instead -- a .22 round nose is genuinely
+# very blunt, which is what makes the numbers work out.
+projectile_length = 12.60          # 40gr lead round nose
+projectile_meplat_diameter = 3.16  # tuned to 40gr; a .22 RN really is this blunt
+projectile_boat_tail_length = 0.0
+
+# -- rifle, existing families ---------------------------------------------
+#
+# `shoulder_half_angle_deg` sits in `modelled` wherever the infobox does not
+# publish one. It is a typical value for the case shape, not a figure from the
+# drawing, and it is the first number to check if a shoulder looks wrong.
+
+[cartridges.30-06]
+slug = "30-06"
+name = ".30-06 Springfield"
+family = "rimless-bottleneck"
+primer = "large"
+
+[cartridges.30-06.published]
+source = "SAAMI / CIP, via Wikipedia infobox (en.wikipedia.org/wiki/.30-06_Springfield)"
+bullet_diameter = 7.82        # .308 in
+neck_diameter = 8.65
+shoulder_diameter = 11.24
+base_diameter = 11.96
+rim_diameter = 12.04
+rim_thickness = 1.20
+case_length = 63.30
+overall_length = 85.00
+case_capacity_mm3 = 4400.0
+
+[cartridges.30-06.modelled]
+groove_diameter = 10.49       # 0.877 of base diameter
+groove_start = 1.20
+groove_end = 3.00
+web_thickness = 3.10
+wall_thickness_base = 0.90
+flash_hole_diameter = 2.00
+neck_length = 9.75
+shoulder_half_angle_deg = 17.5     # typical for the case shape; not published
+# 152 gr M2 Ball at an assumed 10.75 g/cm3 (lead core, gilding metal jacket).
+projectile_length = 28.62          # 152gr M2 Ball, mass-calibrated
+projectile_meplat_diameter = 0.70
+projectile_boat_tail_length = 0.0  # M2 Ball is flat-based
+
+[cartridges.7-62x39]
+slug = "7-62x39"
+name = "7.62x39mm"
+family = "rimless-bottleneck"
+primer = "large"
+
+[cartridges.7-62x39.published]
+source = "CIP, via Wikipedia infobox (en.wikipedia.org/wiki/7.62×39mm)"
+bullet_diameter = 7.92        # CIP; SAAMI quotes 7.85-7.90
+neck_diameter = 8.60
+shoulder_diameter = 10.07
+base_diameter = 11.35
+rim_diameter = 11.35
+rim_thickness = 1.50
+case_length = 38.70
+overall_length = 56.00
+shoulder_half_angle_deg = 16.4     # quoted as alpha/2
+case_capacity_mm3 = 2310.0
+
+[cartridges.7-62x39.modelled]
+groove_diameter = 9.95        # 0.877 of base diameter
+groove_start = 1.50
+groove_end = 3.20
+web_thickness = 2.80
+wall_thickness_base = 0.85
+flash_hole_diameter = 2.00
+neck_length = 7.60
+# 122 gr M43 at an assumed 8.40 g/cm3 -- a mild steel core with a thin lead
+# sheath and a copper-clad steel jacket, so markedly lighter than solid lead.
+# The density is back-derived from the real 26.8mm bullet length rather than
+# guessed: at a flat 8.00 the model came out a full millimetre too long.
+projectile_length = 26.80          # 122gr M43, mass-calibrated
+projectile_meplat_diameter = 0.80
+projectile_boat_tail_length = 2.30
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.5-45x39]
+slug = "5-45x39"
+name = "5.45x39mm"
+family = "rimless-bottleneck"
+primer = "small"
+
+[cartridges.5-45x39.published]
+source = "CIP, via Wikipedia infobox (en.wikipedia.org/wiki/5.45×39mm)"
+bullet_diameter = 5.60
+neck_diameter = 6.29
+shoulder_diameter = 9.25
+base_diameter = 10.00
+rim_diameter = 10.00
+rim_thickness = 1.50
+case_length = 39.82
+overall_length = 57.00
+shoulder_half_angle_deg = 20.3     # quoted as alpha/2
+
+[cartridges.5-45x39.modelled]
+groove_diameter = 8.77        # 0.877 of base diameter
+groove_start = 1.50
+groove_end = 3.20
+web_thickness = 2.70
+wall_thickness_base = 0.75
+flash_hole_diameter = 1.60
+neck_length = 6.20
+# 53 gr 7N6 at an assumed 7.80 g/cm3. The 7N6 is deliberately light for its
+# length: a steel core, a lead sheath, and a hollow air pocket in the tip.
+projectile_length = 25.55          # 53gr 7N6, mass-calibrated
+projectile_meplat_diameter = 0.55
+projectile_boat_tail_length = 2.00
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.5-8x42]
+slug = "5-8x42"
+name = "5.8x42mm"
+family = "rimless-bottleneck"
+primer = "small"
+
+[cartridges.5-8x42.published]
+source = "Wikipedia infobox (en.wikipedia.org/wiki/5.8×42mm)"
+bullet_diameter = 5.80
+neck_diameter = 6.65
+shoulder_diameter = 9.35
+base_diameter = 10.40
+rim_diameter = 10.42
+rim_thickness = 1.42
+case_length = 42.20
+overall_length = 58.00
+
+[cartridges.5-8x42.modelled]
+groove_diameter = 9.12        # 0.877 of base diameter
+groove_start = 1.42
+groove_end = 3.10
+web_thickness = 2.70
+wall_thickness_base = 0.78
+flash_hole_diameter = 1.60
+neck_length = 6.50
+shoulder_half_angle_deg = 21.0     # typical for the case shape; not published
+# 64 gr DBP87 at an assumed 8.20 g/cm3 (steel core, lead sheath, copper jacket).
+projectile_length = 26.30          # 64gr DBP87, mass-calibrated
+projectile_meplat_diameter = 0.55
+projectile_boat_tail_length = 2.10
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.7-7x58]
+slug = "7-7x58"
+name = "7.7x58mm Arisaka"
+family = "rimless-bottleneck"
+primer = "large"
+
+[cartridges.7-7x58.published]
+source = "Wikipedia infobox (en.wikipedia.org/wiki/7.7×58mm_Arisaka)"
+bullet_diameter = 7.92
+neck_diameter = 8.58
+shoulder_diameter = 11.00
+base_diameter = 12.02
+rim_diameter = 12.07
+rim_thickness = 1.00
+case_length = 57.80
+overall_length = 79.60
+
+[cartridges.7-7x58.modelled]
+groove_diameter = 10.54       # 0.877 of base diameter
+groove_start = 1.00
+groove_end = 2.80
+web_thickness = 3.00
+wall_thickness_base = 0.88
+flash_hole_diameter = 2.00
+neck_length = 8.40
+shoulder_half_angle_deg = 20.0     # typical for the case shape; not published
+# 182 gr Type 97 at an assumed 10.75 g/cm3 (lead core, cupronickel jacket).
+projectile_length = 32.06          # 182gr Type 97 ball, mass-calibrated
+projectile_meplat_diameter = 0.75
+projectile_boat_tail_length = 2.40
+projectile_boat_tail_angle_deg = 9.0
+
+# -- the three families that needed new geometry --------------------------
+#
+# All three are ordinary cases that the family enum simply could not describe
+# before: a rim can sit level with the body (rimless), proud of it (rimmed and
+# semi-rimmed) or inside it (rebated), and that is independent of whether the
+# body is straight or necked down.
+
+[cartridges.5-7x28]
+slug = "5-7x28"
+name = "5.7x28mm"
+# Rebated: the rim is NARROWER than the body, which is why this one would not
+# build at all until the profile check stopped assuming the rim is the widest
+# point of a case. The P90 and the Five-seveN both feed it.
+family = "rebated-bottleneck"
+primer = "small"
+
+[cartridges.5-7x28.published]
+source = "CIP, via Wikipedia infobox (en.wikipedia.org/wiki/FN_5.7×28mm)"
+bullet_diameter = 5.70
+neck_diameter = 6.38
+shoulder_diameter = 7.95
+base_diameter = 7.95
+rim_diameter = 7.80          # narrower than the base: this is the rebate
+rim_thickness = 1.14
+case_length = 28.90
+overall_length = 40.50
+
+[cartridges.5-7x28.modelled]
+groove_diameter = 6.90        # must clear the rim, not just the body
+groove_start = 1.14
+groove_end = 2.70
+web_thickness = 2.00
+wall_thickness_base = 0.58
+flash_hole_diameter = 1.50
+neck_length = 4.60
+shoulder_half_angle_deg = 22.0     # typical for the case shape; not published
+# 40 gr SS197SR at an assumed 9.50 g/cm3 (lead core, polymer tip). The military
+# SS190 is lighter again -- an aluminium core with a steel penetrator.
+projectile_length = 15.76          # 40gr SS197SR, mass-calibrated
+projectile_meplat_diameter = 0.50
+projectile_boat_tail_length = 0.0
+
+[cartridges.7-62x54r]
+slug = "7-62x54r"
+name = "7.62x54mmR"
+# Rimmed AND bottlenecked -- a flanged head on a necked-down body. Mosin-Nagant,
+# PKM, SVD; still in service, and the longest-serving military cartridge there is.
+family = "rimmed-bottleneck"
+primer = "large"
+
+[cartridges.7-62x54r.published]
+source = "CIP, via Wikipedia infobox (en.wikipedia.org/wiki/7.62×54mmR)"
+bullet_diameter = 7.92
+neck_diameter = 8.53
+shoulder_diameter = 11.61
+base_diameter = 12.37
+rim_diameter = 14.48
+rim_thickness = 1.60
+case_length = 53.72
+overall_length = 77.16
+
+[cartridges.7-62x54r.modelled]
+# Flanged head, so no extractor groove: the rim is what the extractor grips.
+web_thickness = 3.10
+wall_thickness_base = 0.90
+flash_hole_diameter = 2.00
+neck_length = 8.50
+shoulder_half_angle_deg = 17.0     # typical for the case shape; not published
+# 148 gr LPS at an assumed 10.75 g/cm3. Despite the steel core the LPS carries
+# enough lead to sit at ordinary jacketed density -- assuming otherwise made
+# the modelled bullet 4.4 calibres long, against a real 3.6.
+projectile_length = 28.60          # 148gr LPS ball, mass-calibrated
+projectile_meplat_diameter = 0.75
+projectile_boat_tail_length = 2.40
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.6-5x50]
+slug = "6-5x50"
+name = "6.5x50mmSR Arisaka"
+# Semi-rimmed: a small rim standing proud of the body AND an extractor groove
+# beneath it. Geometrically a rimless head with a bigger step, which is why it
+# needed a family label rather than new geometry. Type 38 rifle, Type 96 LMG.
+family = "semi-rimmed-bottleneck"
+primer = "large"
+
+[cartridges.6-5x50.published]
+source = "Wikipedia infobox (en.wikipedia.org/wiki/6.5×50mmSR_Arisaka)"
+bullet_diameter = 6.63
+neck_diameter = 7.37
+shoulder_diameter = 10.40
+base_diameter = 11.45
+rim_diameter = 12.08         # 5.5% proud of the base: the semi-rim
+rim_thickness = 1.14
+case_length = 51.00
+overall_length = 76.00
+
+[cartridges.6-5x50.modelled]
+groove_diameter = 10.05       # cut below the body, under the semi-rim
+groove_start = 1.14
+groove_end = 2.90
+web_thickness = 2.90
+wall_thickness_base = 0.85
+flash_hole_diameter = 2.00
+neck_length = 7.60
+shoulder_half_angle_deg = 20.0     # typical for the case shape; not published
+# 139 gr at an assumed 10.75 g/cm3 (lead core, cupronickel jacket).
+# The Type 38 ball is a ROUND NOSE, not a spitzer, and the meplat is what says
+# so: at a pointed 0.65mm the same length weighed 116gr, because an ogive that
+# long and thin has very little volume in it.
+projectile_length = 31.20          # 139gr round nose, mass-calibrated
+projectile_meplat_diameter = 3.42  # 52% of calibre -- a true round nose
+projectile_boat_tail_length = 0.0  # the Type 38 round is flat-based

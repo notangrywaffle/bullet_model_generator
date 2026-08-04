@@ -12,13 +12,76 @@ lods = [0, 1]
 # .38 Special and no wadcutter 5.56.
 
 [cartridges.9x19]
-projectiles = ["fmj", "jhp"]
+# No ballistic tip: that is a rifle bullet. Soft point in 9mm is a curiosity
+# rather than something anyone loads.
+projectiles = ["fmj", "jhp", "tracer", "frangible"]
 
 [cartridges.5-56x45]
-projectiles = ["fmj", "ap"]
+# The widest list here, and genuinely so: 5.56 is loaded as ball (M193/M855),
+# armour piercing (M995), tracer (M196), and commercially as hollow point,
+# soft point and polymer tip for varmint and match work.
+projectiles = ["fmj", "ap", "jhp", "sp", "tracer", "bt"]
 
 [cartridges.38-special]
-projectiles = ["fmj", "jhp", "sp"]
+# The wadcutter's home. .38 target loads are what the type exists for.
+projectiles = ["fmj", "jhp", "sp", "wc", "swc"]
+
+[cartridges.45-acp]
+# Semi-wadcutter for bullseye shooting; frangible for indoor training.
+projectiles = ["fmj", "jhp", "swc", "frangible"]
+
+[cartridges.308-win]
+# Armour piercing here is M61, the 7.62 NATO load. No wadcutter: a flat-nosed
+# bullet at rifle velocity is nobody's idea.
+projectiles = ["fmj", "sp", "bt", "jhp", "ap"]
+
+[cartridges.357-mag]
+projectiles = ["fmj", "jhp", "sp", "swc"]
+
+# Rimfire. No primer, so no primer model and no separate primer entry in the
+# download; and a heeled bullet, whose visible body is as wide as the case.
+[cartridges.22-lr]
+projectiles = ["fmj", "jhp"]
+
+# -- rifle ----------------------------------------------------------------
+
+# M1 Garand. M2 Ball, M2 AP and M1 tracer are all real service loads; the soft
+# point and polymer tip are the commercial hunting side of the same calibre.
+[cartridges.30-06]
+projectiles = ["fmj", "ap", "tracer", "sp", "bt"]
+
+# AK-47 / SKS, and Chinese Type 56. M43 ball, 7N23 AP, 57-N-231P tracer, plus
+# the commercial hunting loads that came after 1990.
+[cartridges.7-62x39]
+projectiles = ["fmj", "ap", "tracer", "sp", "jhp"]
+
+# AK-74. Military only in practice: 7N6 ball, 7N22 AP, 7T3 tracer.
+[cartridges.5-45x39]
+projectiles = ["fmj", "ap", "tracer"]
+
+# QBZ-95 / QBZ-191. DBP87 ball, DBP10 with its hardened steel core, and tracer.
+[cartridges.5-8x42]
+projectiles = ["fmj", "ap", "tracer"]
+
+# Type 99 rifle. Type 97 ball plus the armour piercing and tracer variants.
+[cartridges.7-7x58]
+projectiles = ["fmj", "ap", "tracer"]
+
+# FN P90 and Five-seveN. SS190 carries a steel penetrator, SS197SR is a
+# polymer-tipped V-MAX -- so this is one of the few pistol-sized calibres where
+# armour piercing and ballistic tip are both genuinely on the shelf.
+[cartridges.5-7x28]
+projectiles = ["fmj", "ap", "bt", "jhp"]
+
+# Mosin-Nagant, PKM, SVD. LPS ball, B-32 AP, T-46 tracer, and a commercial
+# soft point for the hunting market the surplus rifles ended up in.
+[cartridges.7-62x54r]
+projectiles = ["fmj", "ap", "tracer", "sp"]
+
+# Type 38 rifle. A round-nosed ball round and little else -- this one is long
+# obsolete, and only Prvi Partizan still loads it.
+[cartridges.6-5x50]
+projectiles = ["fmj", "sp"]
 
 # Variants are manufacturers. Groove style, case finish and headstamp are all
 # things a real manufacturer decides, so binding them together here is what
@@ -28,10 +91,14 @@ projectiles = ["fmj", "jhp", "sp"]
 # which saves repeating it for every calibre a manufacturer loads.
 # `cartridges` restricts a variant; omitted, it applies to all of them.
 
+# The Western commercial makers load the same broad list of calibres, and
+# explicitly NOT the Soviet, Chinese or Japanese service rounds -- an unscoped
+# variant would have Federal stamping 5.8x42, which no one has ever done.
 [variants.federal]
 name = "Federal"
 groove_style = "radiused"
 finish = "brass"
+cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06"]
 stamp = { manufacturer = "FEDERAL" }
 
 [variants.lc]
@@ -47,12 +114,70 @@ stamp = { manufacturer = "LC", calibre = "5.56MM", year = "12", nato_cross = tru
 name = "Wolf"
 groove_style = "square"
 finish = "steel"
-cartridges = ["9x19", "5-56x45"]
+cartridges = ["9x19", "5-56x45", "308-win", "7-62x39", "5-45x39", "7-62x54r"]
 stamp = { manufacturer = "WOLF" }
 
 [variants.speer]
 name = "Speer"
 groove_style = "tapered"
 finish = "nickel"
-cartridges = ["9x19", "38-special"]
+cartridges = ["9x19", "38-special", "45-acp", "357-mag"]
 stamp = { manufacturer = "SPEER" }
+
+[variants.winchester]
+name = "Winchester"
+groove_style = "radiused"
+finish = "brass"
+cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06"]
+stamp = { manufacturer = "WINCHESTER" }
+
+[variants.remington]
+name = "Remington"
+groove_style = "chamfered"
+finish = "brass"
+cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06"]
+# Remington brass is headstamped R-P rather than with the full name.
+stamp = { manufacturer = "R-P" }
+
+[variants.hornady]
+name = "Hornady"
+groove_style = "radiused"
+finish = "nickel"
+cartridges = ["308-win", "357-mag", "45-acp", "30-06", "7-62x39"]
+stamp = { manufacturer = "HORNADY" }
+
+# -- makers of the service calibres ---------------------------------------
+
+# Prvi Partizan is the reason obsolete military calibres are still shootable:
+# it is effectively the only source of new 6.5x50 Arisaka brass.
+[variants.ppu]
+name = "Prvi Partizan"
+groove_style = "radiused"
+finish = "brass"
+cartridges = ["7-62x54r", "6-5x50", "7-7x58", "30-06", "308-win"]
+stamp = { manufacturer = "PPU" }
+
+# Russian steel-case, lacquered rather than plated.
+[variants.barnaul]
+name = "Barnaul"
+groove_style = "square"
+finish = "steel"
+cartridges = ["7-62x39", "5-45x39", "7-62x54r", "9x19"]
+stamp = { manufacturer = "BARNAUL" }
+
+# Chinese state arsenals. 5.8x42 is service-only, and the headstamp on Chinese
+# military brass is a factory code and a year rather than a brand name.
+[variants.norinco]
+name = "Norinco"
+groove_style = "chamfered"
+finish = "steel"
+cartridges = ["5-8x42", "7-62x39", "7-62x54r"]
+stamp = { manufacturer = "945", year = "21" }
+
+# FN Herstal, who designed the 5.7x28 and still make the ammunition for it.
+[variants.fn]
+name = "FN Herstal"
+groove_style = "radiused"
+finish = "brass"
+cartridges = ["5-7x28"]
+stamp = { manufacturer = "FN", calibre = "5.7x28" }

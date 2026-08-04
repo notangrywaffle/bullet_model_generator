@@ -23,7 +23,7 @@ CARTRIDGE_IDS = sorted(CARTRIDGES)
 @pytest.mark.parametrize("slug", CARTRIDGE_IDS)
 def test_exported_case_is_in_metres_not_millimetres(tmp_path, slug):
     spec = CARTRIDGES[slug]
-    model = build_case(spec, PRIMERS[spec.primer], 0)
+    model = build_case(spec, PRIMERS.get(spec.primer), 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 
@@ -38,7 +38,7 @@ def test_exported_case_is_in_metres_not_millimetres(tmp_path, slug):
 @pytest.mark.parametrize("slug", CARTRIDGE_IDS)
 def test_exported_round_matches_published_overall_length(tmp_path, slug):
     spec = CARTRIDGES[slug]
-    model = build_round(spec, PRIMERS[spec.primer], TYPES["fmj"], 0)
+    model = build_round(spec, PRIMERS.get(spec.primer), TYPES["fmj"], 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 
@@ -50,7 +50,7 @@ def test_exported_round_matches_published_overall_length(tmp_path, slug):
 
 def test_round_keeps_its_parts_as_separate_groups(tmp_path):
     spec = CARTRIDGES["9x19"]
-    model = build_round(spec, PRIMERS[spec.primer], TYPES["fmj"], 0)
+    model = build_round(spec, PRIMERS.get(spec.primer), TYPES["fmj"], 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 
@@ -68,7 +68,7 @@ def test_round_keeps_its_parts_as_separate_groups(tmp_path):
 
 def test_mtl_is_written_alongside_and_referenced(tmp_path):
     spec = CARTRIDGES["9x19"]
-    model = build_round(spec, PRIMERS[spec.primer], TYPES["fmj"], 0)
+    model = build_round(spec, PRIMERS.get(spec.primer), TYPES["fmj"], 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 
@@ -86,7 +86,7 @@ def test_finish_changes_only_the_mtl(tmp_path):
     # A nickel case must reuse the identical geometry of a brass one, or the
     # whole point of semantic material names is lost.
     spec = CARTRIDGES["9x19"]
-    model = build_case(spec, PRIMERS[spec.primer], 0)
+    model = build_case(spec, PRIMERS.get(spec.primer), 0)
 
     paths = {}
     for finish in ("brass", "nickel"):
@@ -107,7 +107,7 @@ def test_finish_changes_only_the_mtl(tmp_path):
 
 def test_head_map_is_wired_onto_the_case_head_only(tmp_path):
     spec = CARTRIDGES["9x19"]
-    model = build_case(spec, PRIMERS[spec.primer], 0)
+    model = build_case(spec, PRIMERS.get(spec.primer), 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes, head_map="9x19_headstamp_federal.png")
 

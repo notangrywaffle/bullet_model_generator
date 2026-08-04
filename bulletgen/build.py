@@ -58,7 +58,7 @@ def _tagged(model: BuiltModel, variant: Optional[str]) -> BuiltModel:
 
 def render_stamp_maps(
     spec: CartridgeSpec,
-    primer: PrimerSpec,
+    primer: Optional[PrimerSpec],
     variant: Variant,
     output_dir: str,
     size: int = DEFAULT_SIZE,
@@ -88,7 +88,7 @@ def render_stamp_maps(
 
 def build_delivery(
     spec: CartridgeSpec,
-    primer: PrimerSpec,
+    primer: Optional[PrimerSpec],
     types: Dict[str, ProjectileType],
     projectile_slugs: Iterable[str],
     lods: Iterable[int],
@@ -147,7 +147,7 @@ def build_primers(
 
 def build_preview(
     spec: CartridgeSpec,
-    primer: PrimerSpec,
+    primer: Optional[PrimerSpec],
     types: Dict[str, ProjectileType],
     projectile_slugs: Iterable[str],
     lods: Iterable[int],

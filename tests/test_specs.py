@@ -10,6 +10,7 @@ import pytest
 
 from bulletgen.specs.loader import (
     FAMILIES,
+    NO_PRIMER,
     CartridgeSpec,
     SpecError,
     load_cartridges,
@@ -51,7 +52,10 @@ def test_published_and_modelled_stay_separate(slug):
 @pytest.mark.parametrize("slug", sorted(CARTRIDGES))
 def test_mouth_wall_is_derived_not_guessed(slug):
     spec = CARTRIDGES[slug]
-    expected = (spec.value("neck_diameter") - spec.value("bullet_diameter")) / 2
+    # The mouth closes on the heel where there is one. On a rimfire the bullet
+    # is as wide as the outside of the case, so taking the bullet diameter here
+    # would say the case has no wall at all.
+    expected = (spec.value("neck_diameter") - spec.gripped_diameter) / 2
     assert spec.mouth_wall_thickness == pytest.approx(expected)
     # Brass at the case mouth is thin but real.
     assert 0.1 < spec.mouth_wall_thickness < 1.0
@@ -60,7 +64,12 @@ def test_mouth_wall_is_derived_not_guessed(slug):
 @pytest.mark.parametrize("slug", sorted(CARTRIDGES))
 def test_interior_fits_inside_the_case(slug):
     spec = CARTRIDGES[slug]
-    primer = PRIMERS[spec.primer]
+    primer = PRIMERS.get(spec.primer)
+    if primer is None:
+        # Rimfire: no pocket and no flash hole, so the web is the whole stack.
+        assert spec.value("web_thickness") < spec.value("case_length")
+        assert spec.get("flash_hole_diameter") is None
+        return
     stack = primer.value("pocket_depth") + spec.value("web_thickness")
     assert stack < spec.value("case_length")
     assert spec.value("flash_hole_diameter") < primer.value("diameter")
@@ -98,9 +107,14 @@ def test_primers_are_shared_and_seat_below_flush():
         assert primer.value("face_dish") < primer.value("cup_wall"), (
             "a dish deeper than the wall would pierce the primer face"
         )
-    # All three seeded cartridges are centrefire and take small primers, so a
-    # single shared model covers them.
-    assert {c.primer for c in CARTRIDGES.values()} == {"small"}
+    # Every centrefire cartridge names a primer that actually exists, and both
+    # sizes are in use -- the large primer model was shipped for a while before
+    # any cartridge called for one, which meant it was never really exercised.
+    sizes = {c.primer for c in CARTRIDGES.values() if c.primer != NO_PRIMER}
+    assert sizes <= set(PRIMERS), f"unknown primer size in {sizes - set(PRIMERS)}"
+    assert sizes == {"small", "large"}, (
+        "both primer sizes should be exercised by at least one cartridge"
+    )
 
 
 def test_hollow_point_declares_a_cavity():
@@ -139,5 +153,21 @@ def test_rimmed_case_must_actually_have_a_rim():
     from bulletgen.specs.loader import _validate_cartridge
 
     spec = CARTRIDGES["38-special"]
-    with pytest.raises(SpecError, match="rim > base"):
+    with pytest.raises(SpecError, match="not meaningfully wider"):
         _validate_cartridge(_mutate(spec, rim_diameter=spec.value("base_diameter")))
+
+
+def test_the_family_label_must_match_where_the_rim_actually_sits():
+    """Rimless, semi-rimmed and rebated share a head shape and differ by a
+    number, so a mislabelled family would build a perfectly good model of the
+    wrong cartridge. Only the label catches it."""
+    from bulletgen.specs.loader import _validate_cartridge
+
+    rimless = CARTRIDGES["9x19"]
+    base = rimless.value("base_diameter")
+    # A rim well proud of the body is not a rimless case.
+    with pytest.raises(SpecError, match="not a rimless case"):
+        _validate_cartridge(_mutate(rimless, rim_diameter=base * 1.2))
+    # Nor is one narrower than it.
+    with pytest.raises(SpecError, match="not a rimless case"):
+        _validate_cartridge(_mutate(rimless, rim_diameter=base * 0.8))

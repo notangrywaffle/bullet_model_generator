@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Geometry and headstamps are both implemented: cases, primers, projectiles and assembled rounds at two LODs, plus headstamp height and normal maps, plus a live customisation tool. Fired cases are specified but not generated.
+Geometry and headstamps are both implemented: cases, primers, projectiles and assembled rounds at two LODs, plus headstamp height and normal maps, plus a live customisation tool that also builds as a static site. Fired cases are specified but not generated.
 
 Blender is not installed on this machine, so nothing here has been visually confirmed. Correctness is asserted headlessly instead; see **Verification** below.
 
@@ -15,6 +15,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 .venv/bin/python -m bulletgen                    # build the delivery set from manifest.toml
 .venv/bin/python -m bulletgen preview            # build preview assets and open the designer
+.venv/bin/python -m bulletgen site               # emit a deployable static site/
 .venv/bin/python -m bulletgen list               # cartridges, types, styles, finishes, variants
 .venv/bin/python -m bulletgen --cartridge 9x19 --lod 1   # narrow while iterating
 .venv/bin/python -m pytest -q                    # full suite
@@ -56,7 +57,7 @@ Export format is OBJ, with an accompanying MTL and a small number of texture map
 - **Scale: 1 Blender unit = 1 metre.** Cartridge specs are published in millimetres or inches, so every dimension must be converted before it reaches the exporter (mm → units is `× 0.001`). Keep spec tables in their published units and convert once, at a single well-defined boundary — mixing units inside geometry code is the most likely source of silently wrong models.
 - Origin and axis convention should be consistent across all variants so the separate case and projectile models line up when a user drops them into the same scene. Pick one (e.g. +Z along the bore, origin at the case head) and apply it everywhere, including the combined model.
 - `exported_models/` is the output directory.
-- **Output naming.** See **Naming scheme** below. Both the Python pipeline and the JavaScript stamp designer must produce identical filenames from the same inputs, since the designer exports maps meant to drop into the output folder unrenamed.
+- **Output naming.** See **Naming scheme** below. Python is the only implementation. The designer emits files meant to drop into the output folder unrenamed, but it does not *construct* names — it substitutes one token into templates that `naming.py` produced at build time. See **The static site** below.
 
 ## Naming scheme
 
@@ -73,7 +74,7 @@ primer_small_lod0.obj               shared across cartridges
 30-06_case_lod0_fired.obj
 ```
 
-Part values are `case`, `projectile`, `primer` and `round`. `bulletgen/naming.py` is the single source of truth and is deliberately pure — explicit fields in, string out, no filesystem access — because the designer reproduces it in JavaScript.
+Part values are `case`, `projectile`, `primer` and `round`. `bulletgen/naming.py` is the single source of truth and is deliberately pure — explicit fields in, string out, no filesystem access. It is **not** mirrored in JavaScript; the designer reads names it produced. Only `validate_slug` is mirrored, because the designer must reject a slug the visitor typed.
 
 **Primers are the one exception to cartridge-first naming.** Primer dimensions are standardised (small is .175″, large is .210″ across all centrefire cartridges), so a primer model is keyed by size and shared by every cartridge that takes it. The first field is the part rather than a cartridge slug, and there are two primer models rather than one per calibre. Pistol and rifle primers of a given size differ by well under 0.2 mm, which is invisible at this scale. `fired` will apply to primers as well as cases once spent variants land — a struck primer is dented. Rimfire cartridges have no primer at all, so a spec may legitimately declare `primer = "none"`.
 
@@ -141,12 +142,62 @@ This narrows an earlier decision rather than reversing it wholesale. A web front
 
 Mechanics worth knowing:
 
-- **A server is needed**, because `fetch()` from `file://` is blocked. The "no server" goal softens to "no backend logic", with one exception: a localhost POST that appends a variant to the manifest and renders its maps. That write-back is why it is a `bulletgen` subcommand rather than a bare `http.server`. It appends rather than rewrites, so the manifest keeps its hand-authored comments and its diffs stay readable.
+- **A server is needed**, because `fetch()` from `file://` is blocked. The "no server" goal softens to "no backend logic", with one exception: a localhost POST that appends a variant to the manifest and renders its maps. That write-back is why it is a `bulletgen` subcommand rather than a bare `http.server`. It appends rather than rewrites, so the manifest keeps its hand-authored comments and its diffs stay readable. It is also the **only** thing the local server does that the static build cannot.
 - **three.js is vendored** under `tools/designer/vendor/`, resolved through an import map. No build step, no CDN.
 - **The stamp is a `CanvasTexture`**, redrawn per keystroke; the normal map is a second canvas running the same Sobel as the Python side, so the preview shows real embossing rather than a flat decal.
-- **Material colours are served from the palette** via `/api/catalogue` rather than duplicated in JS.
+- **Material colours are served from the palette** via the catalogue rather than duplicated in JS. MTL *text* is baked by Python into each bundle, so there is no JS material table at all.
+- **Every URL in the designer is relative.** Absolute paths work under the local server and silently break a static host serving under a subpath. `tests/test_site.py` guards this.
 
 **The drift risk is real and now tested.** `tools/designer/stamp.js` and `bulletgen/stamp.py` are two implementations of one layout, and the user designs against the JS one. Pillow and canvas will always rasterise text slightly differently — that is survivable. Disagreeing about *where* things go is not. So the placement arithmetic is extracted on both sides (`layout_of` / `layoutOf`) and diffed directly in `tests/test_stamp_parity.py`, which runs the JS under node. Python remains authoritative; a visible difference is a bug in the designer.
+
+There are exactly three JavaScript mirrors of Python behaviour, and each is parity-tested under node by that same harness. Do not add a fourth without a reason that survives the question "could Python bake this instead?":
+
+| JS | Python | Why it must exist |
+|---|---|---|
+| `stamp.js` `layoutOf` | `stamp.py` `layout_of` | The stamp is redrawn per keystroke |
+| `manifest.js` `toTomlBlock` | `variants.py` `to_toml_block` | The block describes unsaved UI state |
+| `manifest.js` `validateSlug` | `naming.py` `validate_slug` | The visitor types the slug |
+
+**The one place Python is no longer authoritative** is the headstamp maps inside a zip downloaded from the static site: those are the browser's canvases, because the requirement is that the download match what is on screen. To keep the two rasterisers from diverging visibly, one font (Liberation Sans Bold) is vendored and placed first in *both* `stamp.py`'s `FONT_CANDIDATES` and `stamp.js`'s `FONT_STACK`, so the difference is antialiasing rather than letterforms. `bulletgen` itself still renders its maps with Pillow, and those remain the ones that ship in the delivery set.
+
+## The static site
+
+`bulletgen site` emits a directory of static files — no server-side code, GET/HEAD only — for hosting on dollama (served off this machine) or a static CDN. Everything the designer does still works there **except** manifest write-back, which becomes "copy the TOML block to the clipboard and paste it in yourself".
+
+The whole thing rests on one fact: a delivery OBJ is a preview OBJ with one line changed.
+
+```
+$ diff exported_models/preview/9x19_case_radiused_lod0.obj \
+       exported_models/9x19_case_federal_lod0.obj
+4c4
+< mtllib 9x19_case_radiused_lod0.mtl
+> mtllib 9x19_case_federal_lod0.mtl
+```
+
+Projectiles and primers are byte-identical between the sets, because they carry no variant field. `o` group names come from the spec slug, not the filename. So the browser can turn preview geometry into a delivery set without any geometry code.
+
+**Bundles** (`bulletgen/bundle.py`) are the unit of transport: one zip per cartridge × groove style, holding the preview OBJs, MTL text baked by Python for every finish, and a `bundle.json` of delivery-name *templates* carrying a `{variant}` token. The browser fetches one, substitutes the token, rewrites each `mtllib` line, adds its two canvas PNGs and a README, and re-zips.
+
+Why this shape, in each case because the alternative was worse:
+
+- **Templates rather than a `naming.js`.** No second naming implementation to keep in sync. See `naming.py`'s docstring.
+- **MTL baked by Python rather than emitted in JS.** Avoids a parity surface over float formatting for ~18 KB of text per bundle. All finishes ship so changing finish stays a colour write with no refetch.
+- **The token lives in metadata, never in the geometry bytes.** Substituting inside an OBJ would force an inflate/re-deflate anyway and leave a magic string in shipped models.
+- **The viewer reads from bundles too**, so the deployment is ~7 MB rather than ~41 MB and the download costs zero extra network bytes — a bundle fetched to display the case has already loaded everything the zip needs. `--with-models` still emits loose OBJs when you want to `curl` one.
+- **One zip implementation.** The old `POST /api/download` is gone; local preview serves the same bundles, so there is one code path and one set of tests.
+
+The two modes differ in exactly one JSON literal and zero URLs: `catalogue.json` carries `capabilities.saveToManifest`, true from the live server and false from the baked file.
+
+### Nothing may exceed `MAX_SERVED_BYTES`
+
+**A hosting limit, not a format one.** dollama refuses a whole-file GET above roughly 2.5 MB with a 413 and the advice "request a byte range" — advice which does not work, because ranged requests are refused too. Measured against the live host: 2.5 MB served, 3.0 MB did not.
+
+The complete delivery set used to be one 39 MB `bulletgen-all.zip`, which meant the "download everything" button on the deployed site had never once worked, and nothing said so. It now goes out as ~70 pieces under `models/full/`, split along the lines the set already has — a case, its rounds and its headstamps belong to one manufacturer; projectiles are shared across a cartridge's variants; primers across everything. Per-*cartridge* is the obvious first split and it is not enough: nine of fifteen come out over the limit.
+
+Two things keep this from recurring:
+
+- **`bulletgen site` fails the build** when any emitted file is over the limit, rather than warning. The whole failure mode was a file that looked fine locally.
+- **The browser stitches the pieces with `mergeZips`**, which copies the already-compressed bodies through and rebuilds only the offsets. Re-deflating 40 MB in a tab would be slow and memory-hungry for a byte-identical result; as it is, the merge takes about 20ms. `tests/test_delivery_parity.py` byte-compares the stitched archive against a real pipeline build, because an offset mistake here would surface as a corrupt zip in somebody's Blender import rather than as an error.
 
 ## Domain model
 
@@ -161,11 +212,24 @@ Cases are generated **fired and unfired**. A fired case differs by: a dented pri
 
 Case geometry falls into a handful of families, and the profile generator needs to cover all of them:
 
-- **Rimless bottleneck** — 5.56×45, 7.62×51/.308: a wide body necking down to a narrower neck.
+- **Rimless bottleneck** — 5.56×45, 7.62×51/.308, .30-06, 7.62×39: a wide body necking down to a narrower neck.
 - **Rimless straight-wall** — 9×19, .45 ACP: mild taper, no shoulder.
-- **Rimmed** — .38 Special, .357 Magnum, .22 LR: a flange at the head wider than the body.
-- **Belted** — .300 Win Mag: a raised band just forward of the extractor groove.
-- **Rebated rim** — .50 Beowulf: rim narrower than the body.
+- **Rimmed** — .38 Special, .357 Magnum, .22 LR: a flange at the head wider than the body. Also **rimmed bottleneck**, 7.62×54mmR, which is both.
+- **Semi-rimmed** — 6.5×50 Arisaka: a small rim standing proud of the body *and* an extractor groove beneath it.
+- **Rebated rim** — 5.7×28, .50 Beowulf: rim narrower than the body.
+- **Belted** — .300 Win Mag: a raised band just forward of the extractor groove. The one still unimplemented.
+
+**A family is not an atom.** It resolves to three independent things, and the geometry branches on those rather than on the family name — otherwise the list becomes a cross product and every new combination is a new special case:
+
+| | values | decides |
+|---|---|---|
+| head | grooved / flanged | whether there is an extractor groove or a flange |
+| body | straight / bottleneck | whether there is a shoulder |
+| rim | level / proud / rebated | where the rim sits relative to the base |
+
+Rimless, semi-rimmed and rebated all share the *grooved* head shape and differ only in that third column — which is a number, not a shape. That is why the family label still has to be declared and validated: a mislabelled spec would build a perfectly good model of the wrong cartridge, and only the label catches it. `RIM_TOLERANCE` is the line between "a rimless rim is drawn a hair proud of the body" (9×19 is 9.96 on a 9.93 base) and "this cartridge has an actual rim".
+
+The one place this leaks into the rest of the code is that **the widest point of a case is not always its rim** — on a rebated case it is the body. Both `_sanity_check` and the dimensional tests allow for that.
 
 ### Projectile types
 
@@ -182,7 +246,13 @@ The projectile varies independently of the case — the same 9×19 case takes an
 
 Tip colour coding is a real convention and carries meaning, not just decoration — in US practice black indicates armour piercing, red or orange a tracer, and 5.56 M855 is widely known by its green tip. Treat the tip colour as data belonging to the projectile type.
 
-**This needs no new machinery.** A projectile type is exactly two things: a different 2D profile, and a different split of material regions (jacket / lead / steel / polymer tip). Both drop straight into the lathe-and-face-groups approach already described. Even a hollow point's cavity is a surface of revolution.
+**This needs no new machinery.** A projectile type is exactly two things: a different 2D profile, and a different split of material regions (jacket / lead / steel / polymer tip). Both drop straight into the lathe-and-face-groups approach already described. Even a hollow point's cavity is a surface of revolution. Ballistic tip, tracer and frangible turned out to need *nothing* but a type entry — they are ogives with a different material split, which `tip_material`/`tip_fraction` already expressed.
+
+Three fields on a type exist because "appearance only" was very slightly too strong:
+
+- **`nose_fraction` / `meplat_fraction`** on `flat` noses. The wadcutter family is a truncated cone, so the cartridge's ogive length and meplat — both derived for a pointed bullet — mean nothing, and it carries its own proportions. They are fractions rather than measurements, so a type is still portable across calibres.
+- **`length_fraction`**, which scales the cartridge's `projectile_length`. That figure is fitted to the mass of *one* nominal bullet, so a type that is genuinely a different weight has to say so: a .38 wadcutter is 148gr where the length was fitted to 158gr, and unscaled it comes out near 200gr. The density check catches this immediately, which is exactly what that check is for.
+- **`seated_flush`**, because a full wadcutter is seated level with the case mouth and its round is therefore as long as its case, not the published overall length.
 
 The one exception is **skiving** — the radial serrations cut into some hollow point jackets. Those are not rotationally symmetric, so like the headstamp they break the revolve, and like the headstamp they are a good candidate for a normal map rather than geometry.
 
@@ -222,7 +292,11 @@ Dimensions are published by SAAMI (US) and CIP (Europe); cite which, since they 
 
 Projectile lengths are the softest data in the project. They are calibrated so the modelled volume matches the nominal bullet weight at an assumed density, with the derivation recorded in the file. Real measured bullet lengths should replace them outright if available.
 
-Dimensions live with the cartridge; a projectile *type* supplies only nose family, material regions and tip colour. That keeps a new type a few appearance fields rather than a new set of measurements.
+Dimensions live with the cartridge; a projectile *type* supplies only nose family, material regions, tip colour and a few shape *proportions* (see **Projectile types** above). That keeps a new type a few fields rather than a new set of measurements.
+
+**Heeled bullets.** A rimfire's bullet is as wide as the outside of its case, with a narrower heel inside — which means `neck_diameter == bullet_diameter` and the case appears to have no wall. `gripped_diameter` resolves this: the mouth closes on the heel where one exists. The heel is modelled, not published, because the infoboxes do not carry it.
+
+**Rimfire.** `primer = "none"` is a real path, not just a reserved value: no primer pocket, no flash hole, no primer model, and a round that is two objects rather than three. The head face runs solid to the axis, and `primer_fraction` is zero, so a rimfire headstamp may use the middle of the head — which is where the single letter on real rimfire brass sits.
 
 ## Open design questions
 

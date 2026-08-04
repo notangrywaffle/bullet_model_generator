@@ -10,6 +10,13 @@ manifest and renders its headstamp maps. It is what turns the designer from a
 thing you copy values out of into a thing that finishes the job, and it is the
 reason this is a `bulletgen` subcommand rather than a bare `http.server`.
 
+It is also the only thing here that `bulletgen site` cannot reproduce, which is
+why the static designer offers "copy the manifest block" instead. Everything
+else this serves, that build bakes to a file: the catalogue becomes
+`catalogue.json`, and the download is assembled in the browser from a bundle in
+both modes. Keeping those identical is deliberate -- two zip builders would
+drift, and the one on the public site is the one nobody would notice breaking.
+
 Bound to localhost. It writes into the working tree, so it is not something to
 expose.
 """
@@ -35,7 +42,7 @@ from .materials import (
     resolve,
 )
 from .specs.loader import SpecError, load_cartridges, load_primers
-from .variants import from_payload, load_variants, to_toml_block
+from .variants import from_payload, load_variants, primer_fraction, to_toml_block
 
 DEFAULT_MANIFEST = "manifest.toml"
 
@@ -48,8 +55,19 @@ def _hex(rgb) -> str:
     return "#" + "".join(f"{int(round(c * 255)):02x}" for c in rgb)
 
 
-def _catalogue(manifest_path: str) -> dict:
-    """Everything the designer needs to populate its controls."""
+def _catalogue(
+    manifest_path: str, *, save: bool = True, full_archive: Optional[dict] = None
+) -> dict:
+    """Everything the designer needs to populate its controls.
+
+    `save` is what distinguishes the two modes the designer runs in. Served
+    live it is true and the Save button writes the manifest; baked to
+    `catalogue.json` by `bulletgen site` it is false and the button copies a
+    TOML block to the clipboard instead. That one flag is the *entire*
+    difference -- the static build ships the same JavaScript, fetching the same
+    relative URLs -- which is what stops the two drifting into separate
+    designers.
+    """
     from .cli import load_manifest
 
     cartridges = load_cartridges()
@@ -59,6 +77,16 @@ def _catalogue(manifest_path: str) -> dict:
     variants = load_variants(manifest)
 
     return {
+        "capabilities": {
+            "saveToManifest": save,
+            "manifest": os.path.basename(manifest_path),
+            # Where to find the complete delivery set, when one was built
+            # alongside: an index naming the pieces, how many there are and how
+            # many bytes in total, so the button can say what it is about to
+            # fetch before it starts. Null under `bulletgen preview`, where the
+            # same set is already sitting in exported_models/.
+            "fullArchive": full_archive,
+        },
         "cartridges": [
             {
                 "slug": spec.slug,
@@ -67,9 +95,9 @@ def _catalogue(manifest_path: str) -> dict:
                 "projectiles": list(plan.get(spec.slug, {}).get("projectiles", [])),
                 # The stamp layout needs to know how much of the head the
                 # primer hides, so the designer can draw the same guide.
-                "primerFraction": (
-                    primers[spec.primer].value("diameter")
-                    / spec.value("rim_diameter")
+                # Zero on a rimfire: no primer, so the whole head takes stamp.
+                "primerFraction": primer_fraction(
+                    spec, primers.get(spec.primer)
                 ),
             }
             for spec in cartridges.values()
@@ -85,10 +113,11 @@ def _catalogue(manifest_path: str) -> dict:
             }
             for name in sorted(FINISHES)
         },
-        "materials": {
-            name: _hex(MATERIALS[name].diffuse)
-            for name in ("copper", "lead", "steel", "tip-black", "polymer", "nickel")
-        },
+        # Every concrete material, rather than the handful the projectiles
+        # happened to use when this was written. A hardcoded list goes stale
+        # silently: a new type with a red tip renders in the viewer's fallback
+        # colour and looks like a shading bug rather than a missing entry.
+        "materials": {name: _hex(mat.diffuse) for name, mat in MATERIALS.items()},
         "variants": [
             {
                 "slug": v.slug,
@@ -143,7 +172,7 @@ def _save(manifest_path: str, delivery_dir: str, payload: dict) -> dict:
         if not variant.applies_to(spec.slug):
             continue
         maps = builders.render_stamp_maps(
-            spec, primers[spec.primer], variant, delivery_dir
+            spec, primers.get(spec.primer), variant, delivery_dir
         )
         written.extend(maps.values())
 
@@ -156,91 +185,6 @@ def _save(manifest_path: str, delivery_dir: str, payload: dict) -> dict:
             f"{len(written)} maps. Run `bulletgen` to build its models."
         ),
     }
-
-
-README = """bulletgen -- {cartridge} / {variant}
-
-Import any .obj; the .mtl beside it carries the colours, and the case head's
-material references the headstamp height map.
-
-Conventions
-  1 Blender unit = 1 metre. A 19.15mm case is 0.01915 units.
-  +Z runs along the bore, origin at the case head, on every part -- so the
-  case, primer and projectile line up if you drop them into one scene.
-
-Files
-  *_case_*      hollow, with primer pocket and flash hole
-  *_projectile_*  shared across variants: it carries no case geometry
-  *_round_*     assembled, as three separable objects
-  primer_*      shared across every cartridge taking that primer size
-  *_headstamp_*.png         height map, the canonical one
-  *_headstamp_*_normal.png  derived from it by Sobel gradient
-
-lod0 is the high-poly variant, lod1 the low-poly one.
-
-The headstamp is a texture rather than geometry because it is impressed about a
-tenth of a millimetre -- that never breaks the silhouette, so the low-poly
-variant gets an identical stamp for zero polygons.
-"""
-
-
-def _download(payload: dict) -> tuple:
-    """Build one cartridge in one variant into a zip, in memory.
-
-    Generated on demand rather than served from the prebuilt set, so the zip
-    matches whatever is on screen -- including a design that has not been saved
-    to the manifest yet. A single cartridge takes well under a second, which is
-    why this is worth doing live even though the preview deliberately is not.
-    """
-    import io
-    import tempfile
-    import zipfile
-
-    from .cli import load_manifest
-    from .specs.loader import load_projectile_types
-
-    slug = payload.get("cartridge")
-    cartridges = load_cartridges()
-    if slug not in cartridges:
-        raise SpecError(f"unknown cartridge {slug!r}")
-    spec = cartridges[slug]
-
-    # An unsaved design has no slug yet; the zip should still work.
-    slug_for_variant = payload.get("slug") or "custom"
-    variant = from_payload(
-        {
-            **payload,
-            "slug": slug_for_variant,
-            "name": payload.get("name") or slug_for_variant,
-        }
-    )
-    primers = load_primers()
-    primer = primers[spec.primer]
-    types = load_projectile_types()
-
-    manifest = load_manifest(DEFAULT_MANIFEST) if os.path.exists(DEFAULT_MANIFEST) else {}
-    wanted = list(
-        manifest.get("cartridges", {}).get(slug, {}).get("projectiles", [])
-    ) or list(types)
-    lods = [int(x) for x in manifest.get("lods", [0, 1])]
-
-    report = builders.BuildReport()
-    with tempfile.TemporaryDirectory() as work:
-        builders.build_delivery(
-            spec, primer, types, wanted, lods, variant, work, report
-        )
-        builders.build_shared(spec, types, wanted, lods, work, report)
-        builders.build_primers(primers, [spec.primer], lods, work, report)
-
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for name in sorted(os.listdir(work)):
-                archive.write(os.path.join(work, name), name)
-            archive.writestr(
-                "README.txt", README.format(cartridge=spec.name, variant=variant.name)
-            )
-
-    return f"{slug}_{variant.slug}.zip", buffer.getvalue()
 
 
 def make_handler(manifest_path: str, assets_dir: str, delivery_dir: str):
@@ -275,7 +219,10 @@ def make_handler(manifest_path: str, assets_dir: str, delivery_dir: str):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path.split("?")[0] == "/api/catalogue":
+            # Named for the file the static build writes rather than as an
+            # `/api/` route, so the designer fetches the same relative URL in
+            # both modes and there is no endpoint to special-case.
+            if self.path.split("?")[0] == "/catalogue.json":
                 try:
                     return self._json(_catalogue(manifest_path))
                 except Exception as exc:  # surfaced in the page, not the console
@@ -291,18 +238,13 @@ def make_handler(manifest_path: str, assets_dir: str, delivery_dir: str):
                 return self._json({"error": f"bad request body: {exc}"}, 400)
 
             try:
+                # Write-back is the only thing here the static site cannot do,
+                # and so the only POST that survives. The download is built in
+                # the browser from a bundle in both modes -- one implementation,
+                # one set of tests, and no chance of the two disagreeing about
+                # what a delivery set contains.
                 if route == "/api/variant":
                     return self._json(_save(manifest_path, delivery_dir, payload))
-                if route == "/api/download":
-                    filename, body = _download(payload)
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/zip")
-                    self.send_header(
-                        "Content-Disposition", f'attachment; filename="{filename}"'
-                    )
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    return self.wfile.write(body)
                 return self._json({"error": "unknown endpoint"}, 404)
             except Exception as exc:
                 return self._json({"error": str(exc)}, 400)

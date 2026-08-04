@@ -27,7 +27,13 @@ import math
 from typing import List, Optional
 
 from .profile import DETAIL_BASE, DETAIL_HIGH, Profile, ProfilePoint
-from .specs.loader import NOSE_HOLLOW, CartridgeSpec, ProjectileType, SpecError
+from .specs.loader import (
+    NOSE_FLAT,
+    NOSE_HOLLOW,
+    CartridgeSpec,
+    ProjectileType,
+    SpecError,
+)
 
 #: Points used to tessellate the ogive curve at lod0. The low-poly filter drops
 #: all but the endpoints and a couple of structural ones.
@@ -86,7 +92,25 @@ def _ogive_points(
 
 
 def _base_points(spec: CartridgeSpec, base_r: float, material: str) -> List[ProfilePoint]:
-    """Base of the projectile: flat, or a boat tail if the spec gives one."""
+    """Base of the projectile: heeled, boat-tailed, or plain flat."""
+    if spec.is_heeled:
+        # A heeled bullet is a step, not a taper: the visible body is as wide as
+        # the outside of the case and a narrower heel drops into the mouth. It
+        # is what lets a .22 rimfire have a case no thicker than its bullet.
+        # Walking up the outside, that is heel, step out, then bearing surface.
+        heel_r = spec.value("projectile_heel_diameter") / 2.0
+        heel_length = spec.value("projectile_heel_length")
+        if heel_r >= base_r:
+            raise SpecError(
+                f"{spec.slug}: the heel is not narrower than the bullet, so "
+                f"there is no step for the case mouth to close on"
+            )
+        return [
+            ProfilePoint(heel_r, 0.0, material=material, fillet=0.06),
+            ProfilePoint(heel_r, heel_length),
+            ProfilePoint(base_r, heel_length),
+        ]
+
     boat_tail = spec.get("projectile_boat_tail_length", 0.0) or 0.0
     if boat_tail <= 0:
         return [ProfilePoint(base_r, 0.0, material=material, fillet=0.10)]
@@ -101,14 +125,47 @@ def _base_points(spec: CartridgeSpec, base_r: float, material: str) -> List[Prof
     ]
 
 
+def _flat_points(
+    base_r: float, nose_length: float, z_start: float, meplat_r: float
+) -> List[ProfilePoint]:
+    """A truncated cone: the wadcutter family's whole nose, in one segment.
+
+    Straight rather than curved, and deliberately unfilleted -- the sharp
+    shoulder where the cone meets the bearing surface is the defining feature of
+    a semi-wadcutter, the thing that cuts a clean hole in a paper target. Round
+    it off and you have drawn a round nose.
+
+    One segment also means there is nothing for the low-poly filter to drop, so
+    a wadcutter is identical at both levels of detail.
+    """
+    return [ProfilePoint(r=meplat_r, z=z_start + nose_length, detail=DETAIL_BASE)]
+
+
+def projectile_length(spec: CartridgeSpec, ptype: ProjectileType) -> float:
+    """How long this type's bullet is in this cartridge.
+
+    The cartridge carries one nominal length, fitted to the mass of one nominal
+    bullet, and a type scales it. Both the profile and the seating need the same
+    answer, so neither computes it itself.
+    """
+    return spec.value("projectile_length") * ptype.length_fraction
+
+
 def build_projectile_profile(spec: CartridgeSpec, ptype: ProjectileType) -> Profile:
     """Closed cross-section of a projectile, origin at its base."""
     base_r = spec.value("bullet_diameter") / 2.0
-    length = spec.value("projectile_length")
+    length = projectile_length(spec, ptype)
     # Defaults to the exposed length, so the ogive starts at the case mouth.
     nose_length = spec.nose_length
 
-    if ptype.nose == NOSE_HOLLOW:
+    if ptype.nose == NOSE_FLAT:
+        # The cartridge's ogive length and meplat are derived for a pointed
+        # bullet: the nose length is however much sticks out of the case, which
+        # for a flush-seated wadcutter is nothing at all. A flat nose carries
+        # its own proportions instead.
+        nose_length = length * ptype.nose_fraction
+        meplat_r = base_r * ptype.meplat_fraction
+    elif ptype.nose == NOSE_HOLLOW:
         # A hollow point's ogive terminates at the OUTER edge of the opening,
         # not at a small meplat: looking into the nose you see a ring of jacket
         # with a hole in it. Terminating at the FMJ meplat instead makes the
@@ -133,7 +190,10 @@ def build_projectile_profile(spec: CartridgeSpec, ptype: ProjectileType) -> Prof
     # Up the outside: base (or boat tail), bearing surface, ogive.
     points.extend(_base_points(spec, base_r, ptype.base_material))
     points.append(ProfilePoint(base_r, shoulder_z, material=ptype.body_material))
-    points.extend(_ogive_points(base_r, nose_length, shoulder_z, meplat_r))
+    if ptype.nose == NOSE_FLAT:
+        points.extend(_flat_points(base_r, nose_length, shoulder_z, meplat_r))
+    else:
+        points.extend(_ogive_points(base_r, nose_length, shoulder_z, meplat_r))
 
     tip_z = points[-1].z
     tip_r = points[-1].r

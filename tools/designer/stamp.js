@@ -18,7 +18,28 @@ export const DEFAULTS = {
   depth: 0.75,
 };
 
-const FONT_STACK = '"Arial Bold", Arial, Helvetica, sans-serif';
+// The one face both rasterisers use. A zip downloaded from the static site
+// carries maps drawn by *this* canvas, so if Pillow and the browser resolved
+// different fonts the same design would ship different letterforms depending on
+// which side drew it. `bulletgen/stamp.py` puts the identical file first in its
+// own candidate list. The private family name avoids colliding with a copy of
+// Arimo the visitor happens to have installed, which could be a different cut.
+export const STAMP_FONT = 'Bulletgen Stamp';
+
+const FONT_STACK = `"${STAMP_FONT}", "Arial Bold", Arial, Helvetica, sans-serif`;
+
+// Canvas does not wait for a webfont: draw before it has loaded and the text
+// silently comes out in the fallback, which is the exact mismatch the vendored
+// face exists to prevent. Await this once before the first render.
+export async function fontReady(probePx = 64) {
+  if (typeof document === 'undefined' || !document.fonts) return false;
+  try {
+    await document.fonts.load(`bold ${probePx}px "${STAMP_FONT}"`);
+    return document.fonts.check(`bold ${probePx}px "${STAMP_FONT}"`);
+  } catch {
+    return false;
+  }
+}
 
 export function isEmpty(spec) {
   return !(spec.manufacturer || spec.calibre || spec.year || spec.natoCross);

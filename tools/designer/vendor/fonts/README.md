@@ -4,25 +4,52 @@ Vendored for the same reason three.js is: the designer must work with no build s
 and no network. A CDN link would fail silently offline and leave the tool rendering
 in a fallback that does not match the design.
 
-Both files are **variable** fonts, latin subset only, pulled from the Google Fonts
-css2 API using the `wght@min..max` range form (the discrete `wght@400;500;600` form
-returns the same file three times).
+The two woff2 files are **variable** fonts, latin subset only, pulled from the Google
+Fonts css2 API using the `wght@min..max` range form (the discrete `wght@400;500;600`
+form returns the same file three times).
 
-| File | Family | Axis | Size |
-|---|---|---|---|
-| `jetbrains-mono-var.woff2` | JetBrains Mono | `wght` 100–800 | 40 KB |
-| `ibm-plex-sans-var.woff2` | IBM Plex Sans | `wght` 100–700 | 39 KB |
+| File | Family | Axis | Size | Used for |
+|---|---|---|---|---|
+| `jetbrains-mono-var.woff2` | JetBrains Mono | `wght` 100–800 | 40 KB | UI |
+| `ibm-plex-sans-var.woff2` | IBM Plex Sans | `wght` 100–700 | 39 KB | UI |
+| `arimo-bold.ttf` | Arimo, Bold | static 700 | 309 KB | headstamps |
 
-One file per family covers every weight, so adding a weight in `designer.css` costs
-nothing.
+One file per family covers every weight, so adding a UI weight in `designer.css`
+costs nothing.
+
+## Why `arimo-bold.ttf` is the odd one out
+
+It is not a UI font, and the two things that make it different are both deliberate.
+
+**It is a `.ttf`, not a woff2**, because `bulletgen/stamp.py` loads the same file
+through Pillow, and Pillow cannot read woff2. One shared file is the entire point:
+a zip downloaded from the static site carries headstamp maps rasterised by the
+browser, so if the two sides resolved different fonts the same design would ship
+different letterforms depending on which one drew it. `FONT_CANDIDATES` in
+`stamp.py` names this file first and `stamp.js` names it first in `FONT_STACK`.
+
+**It is not subsetted**, which is why it is 309 KB against the others' 40. Google's
+css2 API will subset to an exact glyph set with `&text=`, and that would cut it to a
+few kilobytes — but a visitor can type anything into the manufacturer field, and a
+character outside the subset would fall back to a different face and reintroduce
+precisely the mismatch this font exists to prevent. Full charset is the robust
+choice; subsetting to, say, Latin-1 plus punctuation would be a reasonable future
+trade if site size ever matters.
+
+It is declared with `font-display: block` rather than `swap`, because a stamp that
+renders in the fallback for a moment is a stamp in the wrong typeface. `stamp.js`
+exports `fontReady()`, which must be awaited before the first render — canvas does
+not wait for a webfont and will silently draw in the fallback if you let it.
 
 ## Licence
 
-Both are SIL Open Font License 1.1 — `OFL.txt` holds the licence body.
+All three are SIL Open Font License 1.1 — `OFL.txt` holds the licence body.
 
 - JetBrains Mono — Copyright 2020 The JetBrains Mono Project Authors,
   <https://github.com/JetBrains/JetBrainsMono>
 - IBM Plex Sans — Copyright 2017 IBM Corp, <https://github.com/IBM/plex>
+- Arimo — Copyright 2020 The Arimo Project Authors,
+  <https://github.com/googlefonts/arimo>
 
 ## Why JetBrains Mono
 

@@ -21,6 +21,7 @@ import sys
 from typing import Dict, List, Optional
 
 from . import build as builders
+from . import bundle
 from .cases import DEFAULT_GROOVE_STYLE, GROOVE_STYLES
 from .materials import FINISHES
 from .naming import LODS
@@ -43,6 +44,7 @@ except ModuleNotFoundError:
 
 DEFAULT_MANIFEST = "manifest.toml"
 DEFAULT_OUTPUT = "exported_models"
+DEFAULT_SITE = "site"
 PREVIEW_SUBDIR = "preview"
 
 
@@ -118,45 +120,44 @@ def _load_all():
     return load_cartridges(), load_primers(), load_projectile_types()
 
 
-def cmd_generate(args) -> int:
-    cartridges, primers, types = _load_all()
-    manifest = load_manifest(args.manifest)
-    plan = _plan(manifest, cartridges, args.cartridge, args.projectile, args.lod)
-    variants = load_variants(manifest)
+def _build_delivery_set(
+    cartridges,
+    primers,
+    types,
+    plan,
+    variants,
+    output: str,
+    *,
+    stamp_size: int = DEFAULT_SIZE,
+    groove_style: Optional[str] = None,
+    quiet: bool = False,
+) -> builders.BuildReport:
+    """Every variant of everything in the plan, fully resolved.
 
-    if args.variant:
-        if args.variant not in variants:
-            raise SpecError(
-                f"unknown variant {args.variant!r}; the manifest defines "
-                f"{sorted(variants) or 'none'}"
-            )
-        variants = {args.variant: variants[args.variant]}
-    if not variants:
-        variants = {"plain": _fallback_variant(args.groove_style)}
-
+    Shared by `generate` and `site`: the archive the site offers has to be the
+    same set `bulletgen` writes, or "download everything" would mean something
+    different depending on where you got it.
+    """
     report = builders.BuildReport()
     primer_sizes = set()
 
     for slug, work in plan.items():
         spec = cartridges[slug]
-        if spec.primer == NO_PRIMER:
-            raise SpecError(
-                f"{slug}: rimfire cartridges are not supported yet -- the "
-                f"priming compound is in the rim, not a separate cup."
-            )
-        primer = primers[spec.primer]
-        primer_sizes.add(spec.primer)
+        # Rimfire has no primer at all -- the compound is spun into the rim --
+        # so it contributes no primer model and passes None downstream.
+        primer = None if spec.primer == NO_PRIMER else primers[spec.primer]
+        if primer is not None:
+            primer_sizes.add(spec.primer)
 
         applicable = [v for v in variants.values() if v.applies_to(slug)]
         if not applicable:
             continue
-        if not args.quiet:
+        if not quiet:
             names = ", ".join(v.slug for v in applicable)
             print(f"{spec.name} ({slug}) -- {names}")
 
         for variant in applicable:
-            style = args.groove_style or variant.groove_style
-            resolved = variant if not args.groove_style else _restyle(variant, style)
+            resolved = variant if not groove_style else _restyle(variant, groove_style)
             builders.build_delivery(
                 spec,
                 primer,
@@ -164,20 +165,54 @@ def cmd_generate(args) -> int:
                 work["projectiles"],
                 work["lods"],
                 resolved,
-                args.output,
+                output,
                 report,
-                stamp_size=args.stamp_size,
+                stamp_size=stamp_size,
             )
         builders.build_shared(
-            spec, types, work["projectiles"], work["lods"], args.output, report
+            spec, types, work["projectiles"], work["lods"], output, report
         )
 
     builders.build_primers(
         primers,
         primer_sizes,
         plan and list(plan.values())[0]["lods"] or list(LODS),
-        args.output,
+        output,
         report,
+    )
+    return report
+
+
+def _variants_for(manifest, args, groove_style=None):
+    variants = load_variants(manifest)
+    if getattr(args, "variant", None):
+        if args.variant not in variants:
+            raise SpecError(
+                f"unknown variant {args.variant!r}; the manifest defines "
+                f"{sorted(variants) or 'none'}"
+            )
+        variants = {args.variant: variants[args.variant]}
+    if not variants:
+        variants = {"plain": _fallback_variant(groove_style)}
+    return variants
+
+
+def cmd_generate(args) -> int:
+    cartridges, primers, types = _load_all()
+    manifest = load_manifest(args.manifest)
+    plan = _plan(manifest, cartridges, args.cartridge, args.projectile, args.lod)
+    variants = _variants_for(manifest, args, args.groove_style)
+
+    report = _build_delivery_set(
+        cartridges,
+        primers,
+        types,
+        plan,
+        variants,
+        args.output,
+        stamp_size=args.stamp_size,
+        groove_style=args.groove_style,
+        quiet=args.quiet,
     )
     _summarise(report, args.output, args.quiet)
     return 0
@@ -189,6 +224,54 @@ def _restyle(variant: Variant, style: str) -> Variant:
     return dataclasses.replace(variant, groove_style=style)
 
 
+def _build_preview_set(args, cartridges, primers, types, plan) -> str:
+    """Build the preview geometry and the bundles over it. Returns the directory.
+
+    Shared by `preview` and `site` so the two cannot diverge: whatever the
+    designer loads locally is byte-for-byte what gets deployed. Bundles land
+    under the preview directory rather than beside it, which means the local
+    server reaches them through the `/models/` mount it already has and needs
+    no new route.
+    """
+    output = os.path.join(args.output, PREVIEW_SUBDIR)
+    if args.skip_build:
+        return output
+
+    report = builders.BuildReport()
+    primer_sizes = set()
+
+    for slug, work in plan.items():
+        spec = cartridges[slug]
+        primer = None if spec.primer == NO_PRIMER else primers[spec.primer]
+        if primer is not None:
+            primer_sizes.add(spec.primer)
+        if not args.quiet:
+            print(f"{spec.name} ({slug}) -- {len(GROOVE_STYLES)} groove styles")
+        builders.build_preview(
+            spec, primer, types, work["projectiles"], work["lods"], output, report
+        )
+        builders.build_shared(
+            spec, types, work["projectiles"], work["lods"], output, report
+        )
+    builders.build_primers(
+        primers,
+        primer_sizes,
+        plan and list(plan.values())[0]["lods"] or list(LODS),
+        output,
+        report,
+    )
+    _summarise(report, output, args.quiet)
+
+    # After the geometry, never before: a bundle reads the OBJs back off disk.
+    bundles = bundle.write_bundles(
+        output, cartridges, primers, plan, sorted(GROOVE_STYLES)
+    )
+    if not args.quiet and bundles:
+        total = sum(os.path.getsize(p) for p in bundles)
+        print(f"{len(bundles)} bundles, {total / 1e6:.1f} MB")
+    return output
+
+
 def cmd_preview(args) -> int:
     from .server import serve
 
@@ -196,31 +279,7 @@ def cmd_preview(args) -> int:
     manifest = load_manifest(args.manifest)
     plan = _plan(manifest, cartridges, args.cartridge, None, args.lod)
 
-    output = os.path.join(args.output, PREVIEW_SUBDIR)
-    report = builders.BuildReport()
-    primer_sizes = set()
-
-    if not args.skip_build:
-        for slug, work in plan.items():
-            spec = cartridges[slug]
-            primer = primers[spec.primer]
-            primer_sizes.add(spec.primer)
-            if not args.quiet:
-                print(f"{spec.name} ({slug}) -- {len(GROOVE_STYLES)} groove styles")
-            builders.build_preview(
-                spec, primer, types, work["projectiles"], work["lods"], output, report
-            )
-            builders.build_shared(
-                spec, types, work["projectiles"], work["lods"], output, report
-            )
-        builders.build_primers(
-            primers,
-            primer_sizes,
-            plan and list(plan.values())[0]["lods"] or list(LODS),
-            output,
-            report,
-        )
-        _summarise(report, output, args.quiet)
+    output = _build_preview_set(args, cartridges, primers, types, plan)
 
     return serve(
         manifest_path=args.manifest,
@@ -229,6 +288,41 @@ def cmd_preview(args) -> int:
         port=args.port,
         open_browser=not args.no_browser,
     )
+
+
+def cmd_site(args) -> int:
+    import tempfile
+
+    from .site import emit
+
+    cartridges, primers, types = _load_all()
+    manifest = load_manifest(args.manifest)
+    plan = _plan(manifest, cartridges, args.cartridge, None, args.lod)
+
+    preview_dir = _build_preview_set(args, cartridges, primers, types, plan)
+
+    # The complete set goes into the site as one prebuilt zip. Built into a
+    # temporary directory rather than into --output, so that emitting a site
+    # never quietly rewrites the delivery set someone is working against.
+    with tempfile.TemporaryDirectory() as work:
+        delivery = None
+        if not args.no_full_archive:
+            variants = _variants_for(manifest, args)
+            _build_delivery_set(
+                cartridges, primers, types, plan, variants, work, quiet=True
+            )
+            delivery = work
+        emit(
+            site_dir=args.site,
+            preview_dir=preview_dir,
+            manifest_path=args.manifest,
+            plan=plan,
+            styles=sorted(GROOVE_STYLES),
+            delivery_dir=delivery,
+            with_models=args.with_models,
+            quiet=args.quiet,
+        )
+    return 0
 
 
 def _summarise(report: builders.BuildReport, output: str, quiet: bool) -> None:
@@ -317,6 +411,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     preview.set_defaults(func=cmd_preview)
 
+    site = common(sub.add_parser("site", help="emit a deployable static site"))
+    site.add_argument("--site", default=DEFAULT_SITE, help="output directory")
+    site.add_argument(
+        "--skip-build", action="store_true", help="reuse the existing preview assets"
+    )
+    site.add_argument(
+        "--no-full-archive",
+        action="store_true",
+        help=(
+            "skip the prebuilt zip of the complete delivery set. It is the "
+            "slowest part of the build, so this is worth having while iterating "
+            "on the page itself."
+        ),
+    )
+    site.add_argument(
+        "--with-models",
+        action="store_true",
+        help=(
+            "also copy the loose preview OBJs. The designer reads geometry from "
+            "the bundles and does not need them; this is for being able to curl "
+            "one off a deployed site."
+        ),
+    )
+    site.set_defaults(func=cmd_site)
+
     listing = sub.add_parser("list", help="show everything available")
     listing.add_argument("--manifest", default=DEFAULT_MANIFEST)
     listing.set_defaults(func=cmd_list)
@@ -328,8 +447,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
 
-    # No subcommand means generate, so the one-click case stays one word.
-    known = {"generate", "preview", "list"}
+    # No subcommand means generate, so the one-click case stays one word. Every
+    # subcommand must be listed here as well as in the parser, or the shim below
+    # rewrites `bulletgen site` into `generate site` and fails confusingly.
+    known = {"generate", "preview", "site", "list"}
     if not argv or (argv[0] not in known and not argv[0].startswith("-h")):
         if argv and argv[0] in ("--help",):
             parser.print_help()

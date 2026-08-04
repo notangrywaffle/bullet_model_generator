@@ -54,7 +54,7 @@ def test_calibre_falls_back_to_the_cartridge():
 
 def test_primer_fraction_comes_from_published_dimensions():
     spec = CARTRIDGES["9x19"]
-    primer = PRIMERS[spec.primer]
+    primer = PRIMERS.get(spec.primer)
     expected = primer.value("diameter") / spec.value("rim_diameter")
     assert primer_fraction(spec, primer) == pytest.approx(expected)
     # A small primer covers a good chunk of a 9mm head.
@@ -119,7 +119,7 @@ def test_delivery_set_is_keyed_by_variant_and_carries_textures(tmp_path):
     report = builders.BuildReport()
     builders.build_delivery(
         spec,
-        PRIMERS[spec.primer],
+        PRIMERS.get(spec.primer),
         {},
         [],
         [0],
@@ -142,7 +142,7 @@ def test_preview_set_is_keyed_by_groove_style_and_untextured(tmp_path):
     spec = CARTRIDGES["9x19"]
     report = builders.BuildReport()
     builders.build_preview(
-        spec, PRIMERS[spec.primer], {}, [], [1], str(tmp_path), report
+        spec, PRIMERS.get(spec.primer), {}, [], [1], str(tmp_path), report
     )
     written = sorted(os.listdir(tmp_path))
     assert "9x19_case_radiused_lod1.obj" in written
@@ -238,7 +238,12 @@ def test_catalogue_gives_the_designer_what_its_controls_need():
     )
     for cartridge in data["cartridges"]:
         assert cartridge["projectiles"], "a cartridge with no projectiles is unusable"
-        assert 0 < cartridge["primerFraction"] < 1
+        # Zero for rimfire, which has no primer hiding the middle of the head,
+        # so the designer's guide circle correctly collapses to nothing.
+        if CARTRIDGES[cartridge["slug"]].primer == "none":
+            assert cartridge["primerFraction"] == 0
+        else:
+            assert 0 < cartridge["primerFraction"] < 1
     assert "radiused" in data["grooveStyles"]
     # Colours are served rather than duplicated in JS.
     assert data["finishes"]["brass"]["case-body"].startswith("#")
@@ -246,75 +251,27 @@ def test_catalogue_gives_the_designer_what_its_controls_need():
     assert json.dumps(data)  # must survive serialisation
 
 
-# -- download -------------------------------------------------------------
+def test_the_catalogue_declares_whether_write_back_is_available():
+    """The one flag that distinguishes the served page from the static one.
+
+    Served live the Save button writes manifest.toml; baked by `bulletgen site`
+    it copies a TOML block instead. Both ship the same JavaScript, so if this
+    flag were ever wrong the static page would offer a button that silently
+    does nothing.
+    """
+    assert _catalogue(MANIFEST)["capabilities"]["saveToManifest"] is True
+    assert _catalogue(MANIFEST, save=False)["capabilities"]["saveToManifest"] is False
+    assert _catalogue(MANIFEST)["capabilities"]["manifest"] == "manifest.toml"
 
 
-def _unzip(body):
-    import io
-    import zipfile
-
-    return zipfile.ZipFile(io.BytesIO(body))
-
-
-def test_download_packs_everything_for_one_cartridge():
-    from bulletgen.server import _download
-
-    name, body = _download(
-        {
-            "cartridge": "9x19",
-            "slug": "testco",
-            "name": "Test Co",
-            "groove_style": "chamfered",
-            "finish": "nickel",
-            "stamp": {"manufacturer": "TEST CO"},
-        }
-    )
-    assert name == "9x19_testco.zip"
-    entries = set(_unzip(body).namelist())
-
-    for expected in (
-        "9x19_case_testco_lod0.obj",
-        "9x19_case_testco_lod1.obj",
-        "9x19_round_fmj_testco_lod0.obj",
-        "9x19_projectile_fmj_lod0.obj",
-        "primer_small_lod0.obj",
-        "9x19_headstamp_testco.png",
-        "9x19_headstamp_testco_normal.png",
-        "README.txt",
-    ):
-        assert expected in entries, f"{expected} missing from the zip"
-
-    # Only the selected cartridge.
-    assert not any(e.startswith("5-56") or e.startswith("38-") for e in entries)
-    # Every OBJ has its MTL beside it, or it imports grey.
-    for entry in entries:
-        if entry.endswith(".obj"):
-            assert entry[:-4] + ".mtl" in entries
-
-
-def test_download_works_without_saving_first():
-    # The zip should match what is on screen, including an unnamed design.
-    from bulletgen.server import _download
-
-    name, body = _download(
-        {"cartridge": "9x19", "groove_style": "square", "stamp": {"manufacturer": "X"}}
-    )
-    assert name == "9x19_custom.zip"
-    assert "9x19_case_custom_lod0.obj" in set(_unzip(body).namelist())
-
-
-def test_download_readme_records_the_scale_convention():
-    # The zip lands in Blender, where getting the scale wrong is silent.
-    from bulletgen.server import _download
-
-    _, body = _download({"cartridge": "9x19", "groove_style": "radiused", "stamp": {}})
-    readme = _unzip(body).read("README.txt").decode()
-    assert "1 Blender unit = 1 metre" in readme
-    assert "+Z" in readme
-
-
-def test_download_rejects_an_unknown_cartridge():
-    from bulletgen.server import _download
-
-    with pytest.raises(SpecError, match="unknown cartridge"):
-        _download({"cartridge": "9x18", "groove_style": "radiused", "stamp": {}})
+# The download used to be a POST here, and its tests lived below this line.
+# It is now assembled in the browser from a bundle, in both modes, so that
+# there is one implementation rather than two that could disagree about what a
+# delivery set contains. Those assertions moved rather than disappeared:
+#
+#   tests/test_bundle.py           what goes into a bundle, and the templates
+#   tests/test_delivery_parity.py  the assembled zip, byte-compared against a
+#                                  real `bulletgen` delivery build
+#
+# The `custom` fallback for an unsaved design now lives in designer.js, and is
+# covered by a parity case in tests/test_toml_parity.py.

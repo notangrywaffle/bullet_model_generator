@@ -141,15 +141,15 @@ export class Viewer {
     }
   }
 
-  async load(url) {
-    let object = cache.get(url);
+  // Takes OBJ source rather than a URL: geometry arrives inside a bundle zip
+  // that the designer has already fetched, so there is nothing left to request.
+  // `key` only identifies the parse cache -- one entry per model, reused as you
+  // toggle back and forth between parts and LODs.
+  async load(key, text) {
+    let object = cache.get(key);
     if (!object) {
-      const text = await fetch(url).then((r) => {
-        if (!r.ok) throw new Error(`${url} -- ${r.status}`);
-        return r.text();
-      });
       object = loader.parse(text);
-      cache.set(url, object);
+      cache.set(key, object);
     }
 
     this.root.clear();

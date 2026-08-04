@@ -1,9 +1,25 @@
-// Controls, state, and the save round-trip.
+// Controls, state, and the two things you can do with a finished design:
+// download it, or record it in the manifest.
+//
+// Every URL here is **relative**. Absolute paths work under `bulletgen preview`,
+// which serves the page at the root, and break silently on a static host that
+// serves it under a subpath. `tests/test_site.py` guards that.
 
 import { Viewer } from './viewer.js';
-import { DEFAULTS, layoutOf, renderHeight, renderNormal } from './stamp.js';
+import { DEFAULTS, fontReady, isEmpty, renderHeight, renderNormal } from './stamp.js';
+import { mergeZips, readZip, writeZip } from './zip.js';
+import { greyscalePngOf, rgbPngOf } from './png.js';
+import { archiveName, assembleDelivery } from './delivery.js';
+import { toTomlBlock, validateSlug, ManifestError } from './manifest.js';
 
+// Must match `stamp.DEFAULT_SIZE`; a source-grep check in
+// tests/test_stamp_parity.py pins the two together, because the download's map
+// resolution now depends on it.
 const TEXTURE_SIZE = 512;
+
+// An unsaved design still has to produce a working zip, so it gets a name.
+// Mirrors what the old server-side download did.
+const UNNAMED = 'custom';
 
 const state = {
   cartridge: null,
@@ -81,23 +97,54 @@ function drawGuides(layout) {
   ctx.restore();
 }
 
-function modelUrl() {
-  const c = state.cartridge;
-  const lod = `lod${state.lod}`;
-  if (state.part === 'case') {
-    return `/models/${c}_case_${state.grooveStyle}_${lod}.obj`;
-  }
-  return `/models/${c}_round_${state.projectile}_${state.grooveStyle}_${lod}.obj`;
+// One bundle per cartridge and groove style, fetched once and kept. It holds
+// every model for that combination, so switching part, LOD or projectile is
+// free after the first load -- and by the time you press Download, everything
+// the zip needs is already here. Geometry only varies by groove style, which is
+// why that is the axis bundles are cut along.
+const bundles = new Map();
+const decoder = new TextDecoder();
+
+async function bundleFor(cartridge = state.cartridge, style = state.grooveStyle) {
+  const key = `${cartridge}/${style}`;
+  if (bundles.has(key)) return bundles.get(key);
+
+  const url = `./models/bundles/${cartridge}_${style}.zip`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} -- ${response.status}`);
+
+  const files = await readZip(await response.arrayBuffer());
+  const manifest = JSON.parse(decoder.decode(files.get('bundle.json')));
+  const bundle = { manifest, files };
+  bundles.set(key, bundle);
+  return bundle;
+}
+
+// Entries are matched on what they *are*, never by rebuilding their name --
+// the names come from naming.py and this side does not know how to make one.
+function entryFor(manifest, part = state.part, lod = state.lod) {
+  return manifest.entries.find(
+    (e) =>
+      e.part === part &&
+      e.lod === lod &&
+      (part === 'case' || e.projectile === state.projectile)
+  );
 }
 
 async function reload() {
-  const url = modelUrl();
-  setStatus(`loading ${url.split('/').pop()}`);
+  const label = `${state.cartridge} ${state.part} lod${state.lod}`;
+  setStatus(`loading ${label}`);
   try {
-    await viewer.load(url);
+    const { manifest, files } = await bundleFor();
+    const entry = entryFor(manifest);
+    if (!entry) throw new Error(`no ${state.part} in this bundle`);
+    await viewer.load(entry.source, decoder.decode(files.get(entry.source)));
     setStatus('');
   } catch (err) {
-    setStatus(`could not load ${url.split('/').pop()} -- run \`bulletgen preview\` to build it`, true);
+    setStatus(
+      `could not load ${label} -- run \`bulletgen preview\` to build it (${err.message})`,
+      true
+    );
   }
 }
 
@@ -192,6 +239,7 @@ function bind() {
   $('head-on').addEventListener('click', () => viewer.lookAtHead());
   $('save').addEventListener('click', save);
   $('download').addEventListener('click', download);
+  $('full-archive').addEventListener('click', downloadFullSet);
 
   $('load-variant').addEventListener('change', (e) => {
     const variant = catalogue.variants.find((v) => v.slug === e.target.value);
@@ -244,52 +292,154 @@ function payloadOf() {
   };
 }
 
+function offerDownload(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 // Everything for the selected cartridge in the current design: both LODs of
 // case, projectiles and rounds, the shared primer, and both headstamp maps.
-// Built server-side on demand rather than pulled from the preview set, so the
-// zip matches what is on screen even if the variant has not been saved.
+//
+// Assembled here rather than on a server, which is what lets the static site
+// offer it at all -- and it still matches what is on screen, including an
+// unsaved design, because the maps come straight off the canvases you have been
+// looking at. What Python contributes is the geometry, already in the bundle,
+// and every filename, already in bundle.json. This side substitutes one token.
 async function download() {
   const button = $('download');
   button.disabled = true;
   setStatus('building…');
   try {
-    const response = await fetch('/api/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payloadOf()),
-    });
-    if (!response.ok) {
-      const { error } = await response.json();
-      setStatus(error || 'build failed', true);
-      return;
-    }
-    const blob = await response.blob();
-    const name =
-      (response.headers.get('Content-Disposition') || '').match(/filename="(.+?)"/)?.[1] ||
-      `${state.cartridge}.zip`;
+    const slug = $('slug').value.trim() || UNNAMED;
+    validateSlug(slug);
+    const name = $('variant-name').value.trim() || slug;
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(url);
-    setStatus(`${name} — ${(blob.size / 1024).toFixed(0)} KB`);
+    const { manifest, files } = await bundleFor();
+
+    // The maps come off the canvases you have been looking at, which is what
+    // makes the zip match the screen even for a design that was never saved.
+    const maps = isEmpty(effectiveStamp())
+      ? null
+      : { height: await greyscalePngOf(height), normal: await rgbPngOf(normal) };
+
+    const entries = assembleDelivery({
+      manifest,
+      files,
+      finish: state.finish,
+      slug,
+      name,
+      maps,
+    });
+
+    const archive = archiveName(manifest, slug);
+    const bytes = await writeZip(entries);
+    offerDownload(new Blob([bytes], { type: 'application/zip' }), archive);
+    setStatus(`${archive} — ${(bytes.length / 1024).toFixed(0)} KB`);
   } catch (err) {
-    setStatus(String(err), true);
+    setStatus(err instanceof ManifestError ? err.message : String(err), true);
   } finally {
     button.disabled = false;
   }
 }
 
+// How many pieces to have in flight at once. Sequential would take the better
+// part of a minute over seventy requests; unbounded would open seventy sockets
+// and report progress in one jump at the end.
+const FULL_SET_CONCURRENCY = 6;
+
+async function fetchPieces(base, pieces, onProgress) {
+  const out = new Array(pieces.length);
+  let next = 0;
+  let done = 0;
+
+  const worker = async () => {
+    for (let i = next++; i < pieces.length; i = next++) {
+      const response = await fetch(`${base}/${pieces[i].name}`);
+      if (!response.ok) {
+        throw new Error(`${pieces[i].name} -- ${response.status}`);
+      }
+      // Indexed rather than pushed, so the merged archive comes out in the
+      // same order however the requests happen to interleave.
+      out[i] = await response.arrayBuffer();
+      onProgress(++done);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(FULL_SET_CONCURRENCY, pieces.length) }, worker)
+  );
+  return out;
+}
+
+// The complete published set: every cartridge in every manufacturer variant,
+// with the pipeline's own Pillow headstamps rather than this canvas's.
+//
+// Fetched in pieces and stitched here, because no host will serve a 40 MB file
+// in one GET -- dollama answers 413 above about 2.5 MB, and its suggestion of
+// a byte range is refused too. `mergeZips` copies the compressed bodies through
+// without touching them, so this costs milliseconds rather than a re-deflate.
+async function downloadFullSet() {
+  const full = catalogue.capabilities?.fullArchive;
+  if (!full) return;
+
+  const button = $('full-archive');
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    setStatus('fetching the index…');
+    const index = await fetch(`./${full.index}`).then((r) => {
+      if (!r.ok) throw new Error(`${full.index} -- ${r.status}`);
+      return r.json();
+    });
+
+    const base = `./${full.index.replace(/\/[^/]+$/, '')}`;
+    const total = index.pieces.length;
+    const buffers = await fetchPieces(base, index.pieces, (done) => {
+      button.textContent = `Downloading… ${done}/${total}`;
+      setStatus(`fetching the complete set — ${done} of ${total} pieces`);
+    });
+
+    setStatus('stitching…');
+    const bytes = mergeZips(buffers);
+    offerDownload(new Blob([bytes], { type: 'application/zip' }), index.archive);
+    setStatus(`${index.archive} — ${(bytes.length / 1e6).toFixed(1)} MB`);
+  } catch (err) {
+    setStatus(String(err), true);
+  } finally {
+    button.textContent = label;
+    button.disabled = false;
+  }
+}
+
+// Two ways to record a variant, chosen by whether a server is listening.
+//
+// Served live, this writes manifest.toml and renders the maps with Pillow --
+// the authoritative path, unchanged. On the static site there is nothing to
+// write to, so it produces the same TOML block for you to paste in yourself.
+// The block is shown as well as copied: the clipboard is one API call away from
+// failing for reasons the page cannot see, and a copy you cannot verify is
+// worse than a textarea.
 async function save() {
   const slug = $('slug').value.trim();
   if (!slug) {
     setStatus('give the variant a slug first, e.g. "federal"', true);
     return;
   }
+  try {
+    validateSlug(slug);
+  } catch (err) {
+    setStatus(err.message, true);
+    return;
+  }
+
+  if (!catalogue.capabilities?.saveToManifest) return copyBlock(slug);
+
   setStatus('saving…');
-  const response = await fetch('/api/variant', {
+  const response = await fetch('./api/variant', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payloadOf()),
@@ -300,16 +450,101 @@ async function save() {
     return;
   }
   setStatus(result.message);
-  catalogue = await fetch('/api/catalogue').then((r) => r.json());
+  catalogue = await fetch('./catalogue.json').then((r) => r.json());
   fillSelect($('load-variant'), catalogue.variants.map((v) => v.slug), slug);
 }
 
+async function copyBlock(slug) {
+  let block;
+  try {
+    block = toTomlBlock(payloadOf());
+  } catch (err) {
+    setStatus(err.message, true);
+    return;
+  }
+
+  const output = $('toml-out');
+  output.value = block;
+  output.hidden = false;
+
+  const target = catalogue.capabilities?.manifest || 'manifest.toml';
+
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(block);
+    copied = true;
+  } catch {
+    copied = false; // insecure context, or permission refused
+  }
+
+  // The nearest static equivalent of the server's clobber refusal. It only
+  // knows about variants that existed when the catalogue was baked, so it warns
+  // rather than refuses -- the block is still worth having either way.
+  const clash = catalogue.variants.some((v) => v.slug === slug);
+  if (clash) {
+    setStatus(`${target} already defines "${slug}" — rename it, or merge by hand`, true);
+  } else {
+    setStatus(
+      copied
+        ? `copied — paste it into ${target}, then run \`bulletgen\``
+        : `select the block below and copy it into ${target}`
+    );
+  }
+
+  $('toml-download').onclick = () =>
+    offerDownload(new Blob([block], { type: 'text/plain' }), `${slug}.toml`);
+  $('toml-download').hidden = false;
+
+  // A block you just wrote should be reloadable for the rest of the session,
+  // even though nothing was persisted anywhere.
+  if (!catalogue.variants.some((v) => v.slug === slug)) {
+    const payload = payloadOf();
+    catalogue.variants.push({
+      slug,
+      name: payload.name,
+      grooveStyle: payload.groove_style,
+      finish: payload.finish,
+      cartridges: payload.cartridges,
+      stamp: { ...state.stamp },
+    });
+    fillSelect($('load-variant'), ['', ...catalogue.variants.map((v) => v.slug)], slug);
+  }
+}
+
+// The Save button means different things in the two modes, so it says so.
+function applyCapabilities() {
+  const live = !!catalogue.capabilities?.saveToManifest;
+  $('save').textContent = live ? 'Save to manifest' : 'Copy manifest block';
+  $('hint-local').hidden = !live;
+  $('hint-static').hidden = live;
+
+  // The complete set, when the build produced one. Distinct from Download,
+  // which gives you one cartridge in the design currently on screen: this is
+  // every cartridge in every shipped manufacturer variant, straight from the
+  // pipeline, so its headstamps are Pillow's rather than this canvas's.
+  const full = catalogue.capabilities?.fullArchive;
+  const button = $('full-archive');
+  button.hidden = !full;
+  if (full) {
+    // Say the size up front: this is tens of megabytes and a surprise download
+    // that big is worse than a long label.
+    button.textContent =
+      `Download all ${catalogue.cartridges.length} cartridges ` +
+      `(${(full.bytes / 1e6).toFixed(0)} MB)`;
+  }
+}
+
 async function boot() {
-  catalogue = await fetch('/api/catalogue').then((r) => r.json());
+  catalogue = await fetch('./catalogue.json').then((r) => r.json());
   if (catalogue.error) {
     setStatus(catalogue.error, true);
     return;
   }
+
+  // Canvas will happily draw in a fallback face if the webfont has not landed,
+  // which is exactly the mismatch the vendored font exists to prevent. Wait for
+  // it before the first stamp, not after.
+  await fontReady();
 
   viewer = new Viewer($('view'));
   viewer.setTextures(height, normal);
@@ -324,6 +559,7 @@ async function boot() {
   state.finish = fillSelect($('finish'), Object.keys(catalogue.finishes), state.finish);
   fillSelect($('load-variant'), ['', ...catalogue.variants.map((v) => v.slug)], '');
 
+  applyCapabilities();
   bind();
   syncControls();
   redrawStamp();
