@@ -13,6 +13,7 @@ import pytest
 from bulletgen import mesh as M
 from bulletgen.assembly import build_case, build_primer, build_projectile, build_round
 from bulletgen.lathe import LOD_SETTINGS
+from bulletgen.projectiles import projectile_length
 from bulletgen.specs.loader import (
     load_cartridges,
     load_primers,
@@ -30,7 +31,8 @@ TYPE_IDS = sorted(TYPES)
 
 
 def _primer_for(slug):
-    return PRIMERS[CARTRIDGES[slug].primer]
+    """None for rimfire, where the priming compound is spun into the rim."""
+    return PRIMERS.get(CARTRIDGES[slug].primer)
 
 
 def all_models():
@@ -63,10 +65,11 @@ def test_case_matches_published_dimensions(slug, lod):
 
     assert hi[2] - lo[2] == pytest.approx(spec.value("case_length"), abs=TOLERANCE_MM)
     assert lo[2] == pytest.approx(0.0, abs=TOLERANCE_MM), "case head sits at z = 0"
-    # The widest point of any case is its rim.
-    assert hi[0] - lo[0] == pytest.approx(
-        spec.value("rim_diameter"), abs=TOLERANCE_MM
-    )
+    # The widest point of a case is its rim -- unless the rim is rebated, in
+    # which case it is deliberately the narrower of the two and the body wins.
+    # 5.7x28 is the one that made this distinction necessary.
+    widest = max(spec.value("rim_diameter"), spec.value("base_diameter"))
+    assert hi[0] - lo[0] == pytest.approx(widest, abs=TOLERANCE_MM)
 
 
 @pytest.mark.parametrize("slug", CARTRIDGE_IDS)
@@ -75,8 +78,11 @@ def test_projectile_matches_published_diameter_and_length(slug, ptype):
     spec = CARTRIDGES[slug]
     mesh = build_projectile(spec, TYPES[ptype], 0).meshes[0]
     lo, hi = mesh.bounds()
+    # Not the cartridge's nominal length: a type may scale it, because that
+    # figure is fitted to the mass of one nominal bullet and a wadcutter is a
+    # lighter one. Diameter is not negotiable -- it is the bore.
     assert hi[2] - lo[2] == pytest.approx(
-        spec.value("projectile_length"), abs=TOLERANCE_MM
+        projectile_length(spec, TYPES[ptype]), abs=TOLERANCE_MM
     )
     assert hi[0] - lo[0] == pytest.approx(
         spec.value("bullet_diameter"), abs=TOLERANCE_MM
@@ -99,6 +105,14 @@ def test_primer_seats_inside_its_pocket(slug):
     spec = CARTRIDGES[slug]
     primer = _primer_for(slug)
     model = build_round(spec, primer, TYPES["fmj"], 0)
+
+    if primer is None:
+        # Rimfire: the priming compound is spun into the rim, so there is no
+        # primer group at all and the round is two objects rather than three.
+        assert not any("primer" in m.name for m in model.meshes)
+        assert len(model.meshes) == 2
+        return
+
     primer_mesh = next(m for m in model.meshes if "primer" in m.name)
     lo, hi = primer_mesh.bounds()
 
@@ -151,7 +165,22 @@ def test_projectile_tapers_from_the_case_mouth_upward(slug):
         t = (target - below) / (above_z - below)
         return levels[below] + t * (levels[above_z] - levels[below])
 
-    assert radius_at(mouth_z + 3.0) < full_r * 0.97
+    # Measured a quarter of the way up the ogive, as a fraction of the drop the
+    # nose actually has to make. Two earlier versions of this were wrong in
+    # different ways: a fixed 3mm probe fails a .308, whose 20mm spitzer ogive
+    # is legitimately still 98% of calibre that far up, and a fixed percentage
+    # of calibre fails a .22, whose round nose is so blunt it has only 1.3mm of
+    # drop available in total. Scaled against the drop, every cartridge here
+    # sits between 5.2% and 6.3% -- that consistency is a property of the
+    # tangent ogive rather than a coincidence, which is what makes it worth
+    # asserting.
+    meplat_r = spec.get("projectile_meplat_diameter", 0.0) / 2.0
+    quarter_up = mouth_z + spec.nose_length * 0.25
+    taken = (full_r - radius_at(quarter_up)) / (full_r - meplat_r)
+    assert taken > 0.04, (
+        f"the ogive is barely curving ({taken:.1%} of its drop a quarter of the "
+        f"way up): the nose reads as a cylinder"
+    )
 
 
 @pytest.mark.parametrize("slug", CARTRIDGE_IDS)

@@ -40,7 +40,7 @@ class BuiltModel:
 
 def build_case(
     spec: CartridgeSpec,
-    primer: PrimerSpec,
+    primer: Optional[PrimerSpec],
     lod: int,
     groove_style: Optional[str] = None,
 ) -> BuiltModel:
@@ -89,27 +89,51 @@ def build_projectile(
 
 def build_round(
     spec: CartridgeSpec,
-    primer: PrimerSpec,
+    primer: Optional[PrimerSpec],
     ptype: ProjectileType,
     lod: int,
     groove_style: Optional[str] = None,
 ) -> BuiltModel:
-    """Case, seated primer and seated projectile as three groups in one model."""
-    overall = spec.value("overall_length")
-    projectile_length = spec.value("projectile_length")
-    seat_z = overall - projectile_length
-    if seat_z <= 0 or seat_z >= spec.value("case_length"):
+    """Case, seated primer and seated projectile as groups in one model.
+
+    Two groups rather than three on a rimfire, which has no primer to seat --
+    the priming compound is spun into the rim and is part of the case.
+    """
+    length = projectiles.projectile_length(spec, ptype)
+    case_length = spec.value("case_length")
+
+    # A full wadcutter sits flush with the case mouth, so its round is as long
+    # as its case -- the published overall length describes the standard load
+    # for the calibre and does not apply. Seating it to that figure instead
+    # would leave a cylinder of lead standing proud of the mouth, which is a
+    # shape no wadcutter has ever had.
+    if ptype.seated_flush:
+        seat_z = case_length - length
+    else:
+        seat_z = spec.value("overall_length") - length
+
+    if seat_z <= 0 or seat_z >= case_length:
         raise SpecError(
             f"{spec.slug}: projectile base would seat at {seat_z:.2f}mm, which is "
-            f"outside the case (0 to {spec.value('case_length'):.2f}mm)"
+            f"outside the case (0 to {case_length:.2f}mm)"
         )
 
-    case_mesh = build_case(spec, primer, lod, groove_style).meshes[0]
-    primer_mesh = build_primer(primer, lod).meshes[0]
-    projectile_mesh = build_projectile(spec, ptype, lod).meshes[0]
+    meshes = [build_case(spec, primer, lod, groove_style).meshes[0]]
 
-    # A primer seats a few hundredths below flush rather than proud of the head.
-    recess = primer.value("seat_recess")
+    if primer is not None:
+        # A primer seats a few hundredths below flush, not proud of the head.
+        recess = primer.value("seat_recess")
+        meshes.append(
+            build_primer(primer, lod).meshes[0].translated(
+                recess, name=f"{spec.slug}_primer"
+            )
+        )
+
+    meshes.append(
+        build_projectile(spec, ptype, lod)
+        .meshes[0]
+        .translated(seat_z, name=f"{spec.slug}_projectile_{ptype.slug}")
+    )
 
     return BuiltModel(
         ModelName(
@@ -118,13 +142,7 @@ def build_round(
             projectile_type=ptype.slug,
             lod=lod,
         ),
-        [
-            case_mesh,
-            primer_mesh.translated(recess, name=f"{spec.slug}_primer"),
-            projectile_mesh.translated(
-                seat_z, name=f"{spec.slug}_projectile_{ptype.slug}"
-            ),
-        ],
+        meshes,
     )
 
 

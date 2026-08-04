@@ -64,18 +64,44 @@
       </p>
     </fieldset>
 
-    <p class="hint">
+    <!-- Two hints, one hidden. Which one shows depends on
+         catalogue.capabilities.saveToManifest, since the Save button does
+         genuinely different things: a local server can write manifest.toml,
+         a static host cannot. The prose lives here rather than in JS so it
+         stays editable without touching code. -->
+    <p class="hint" id="hint-local">
       <strong>Save</strong> writes the variant into manifest.toml and renders its
       headstamp maps; run <code>bulletgen</code> afterwards to build its models.
       <strong>Download</strong> zips everything for the selected cartridge in the
       current design — both LODs of case, projectiles and rounds, the primer, and
       both headstamp maps — without needing to save first.
     </p>
+    <p class="hint" id="hint-static" hidden>
+      <strong>Copy manifest block</strong> gives you the TOML for this variant —
+      paste it into your own <code>manifest.toml</code> and run
+      <code>bulletgen</code> to build its models. Nothing is stored here.
+      <strong>Download</strong> zips everything for the selected cartridge in the
+      current design — both LODs of case, projectiles and rounds, the primer, and
+      both headstamp maps — and needs no manifest at all.
+    </p>
   </div>
 
   <div class="rail-actions">
     <button id="save">Save to manifest</button>
     <button class="ghost" id="download">Download this cartridge</button>
+    <!-- Shown once a block has been generated. The textarea exists as well as
+         the clipboard write because a copy you cannot see is a copy you cannot
+         check, and navigator.clipboard can fail for reasons the page never
+         learns about. -->
+    <textarea id="toml-out" class="toml-out" rows="8" readonly spellcheck="false" hidden></textarea>
+    <button class="ghost" id="toml-download" hidden>Download the .toml instead</button>
+    <!-- Only on a built site: every cartridge in every manufacturer variant,
+         rendered by the pipeline rather than the browser. A button rather than
+         a link because the set is served in pieces -- no host will hand over a
+         40 MB file in one GET -- so the browser fetches them and stitches them
+         back. Hidden under `bulletgen preview`, where the same set is already
+         sitting in exported_models/. -->
+    <button class="ghost" id="full-archive" hidden></button>
   </div>
 </aside>
 

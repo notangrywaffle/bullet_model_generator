@@ -21,6 +21,7 @@ Import any `.obj` into Blender; the `.mtl` beside it carries the colours.
 .venv/bin/python -m bulletgen --list                     # what's available
 .venv/bin/python -m bulletgen --cartridge 9x19 --lod 1   # just one, while iterating
 .venv/bin/python -m bulletgen preview                    # designer, with live 3D preview
+.venv/bin/python -m bulletgen site                       # deployable static build
 .venv/bin/python -m pytest -q                            # verify
 ```
 
@@ -32,8 +33,32 @@ switch the extractor groove style, case finish or projectile type and the previe
 follows. Saving writes the variant into `manifest.toml` and renders its headstamp
 maps — run `bulletgen` afterwards to build its models.
 
-Models are never generated in the browser. Geometry is loaded from the prebuilt
-preview set; stamp, normal map and finish are applied on top at runtime.
+Models are never generated in the browser. Geometry is loaded from prebuilt
+bundles — one zip per cartridge and groove style — and stamp, normal map and
+finish are applied on top at runtime. **Download** repacks that bundle into a
+complete delivery set for whatever is currently on screen, including a design
+that was never saved.
+
+## Hosting it
+
+```bash
+.venv/bin/python -m bulletgen site
+dollama host add ./site --name bulletgen --private
+```
+
+`bulletgen site` emits a self-contained directory — about 7 MB, no server-side
+code — that any static host can serve. Everything works there except writing to
+`manifest.toml`, which nothing static can do: the Save button becomes **Copy
+manifest block**, handing you the TOML to paste in yourself.
+
+The one thing that differs from a local build: headstamp maps in a zip downloaded
+from the site are rasterised by the browser rather than by Pillow, so that the
+download matches what you designed on screen. Both sides use the same vendored
+font and the same layout arithmetic, so the difference is antialiasing.
+`bulletgen` itself still renders the maps that ship in `exported_models/`.
+
+Add `--with-models` to also emit the loose OBJs, which is worth it only when you
+want to fetch one off a deployed site to look at.
 
 ## Variants
 
@@ -58,9 +83,49 @@ cosmetic.
 
 ## What it produces
 
-Currently 9×19mm Parabellum, 5.56×45mm NATO and .38 Special — one per case family
-(rimless straight-wall, rimless bottleneck, rimmed) — with FMJ, JHP, soft point and
-armour piercing projectiles.
+Fifteen cartridges, nine projectile types, eleven manufacturers.
+
+**Western commercial and NATO**
+
+| Cartridge | Family | Primer | Loads |
+|---|---|---|---|
+| 9×19mm Parabellum | rimless straight | small | FMJ, JHP, tracer, frangible |
+| .45 ACP | rimless straight | large | FMJ, JHP, SWC, frangible |
+| .38 Special | rimmed | small | FMJ, JHP, SP, WC, SWC |
+| .357 Magnum | rimmed | small | FMJ, JHP, SP, SWC |
+| .22 Long Rifle | rimmed | **none** | FMJ, JHP |
+| 5.56×45mm NATO | rimless bottleneck | small | FMJ, AP, JHP, SP, tracer, BT |
+| .308 Winchester | rimless bottleneck | large | FMJ, SP, BT, JHP, AP |
+| .30-06 Springfield | rimless bottleneck | large | FMJ, AP, tracer, SP, BT |
+| 5.7×28mm | **rebated** bottleneck | small | FMJ, AP, BT, JHP |
+
+**Soviet and Russian**
+
+| Cartridge | Family | Primer | Loads |
+|---|---|---|---|
+| 7.62×39mm | rimless bottleneck | large | FMJ, AP, tracer, SP, JHP |
+| 5.45×39mm | rimless bottleneck | small | FMJ, AP, tracer |
+| 7.62×54mmR | **rimmed** bottleneck | large | FMJ, AP, tracer, SP |
+
+**Chinese and Japanese**
+
+| Cartridge | Family | Primer | Loads |
+|---|---|---|---|
+| 5.8×42mm | rimless bottleneck | small | FMJ, AP, tracer |
+| 7.7×58mm Arisaka | rimless bottleneck | large | FMJ, AP, tracer |
+| 6.5×50mmSR Arisaka | **semi-rimmed** bottleneck | large | FMJ, SP |
+
+Which loads exist is listed per cartridge in `manifest.toml` rather than taken as a
+cross product: there is no .38 Special armour piercing, no 5.56 wadcutter, and
+Federal has never stamped a 5.8×42.
+
+Four of these exercise paths nothing else does. **.22 LR is rimfire** — no primer
+pocket, no flash hole, no primer model, and a round that is two objects rather than
+three — and it uses a **heeled** bullet whose visible body is as wide as the outside
+of the case. **5.7×28** is rebated: its rim is *narrower* than its body, so the
+widest point of the case is not the rim. **7.62×54mmR** is rimmed *and* bottlenecked,
+and **6.5×50 Arisaka** is semi-rimmed, a small rim standing proud of an extractor
+groove.
 
 ```
 9x19_case_federal_lod0.obj          case alone, hollow, with primer pocket and flash hole
@@ -91,3 +156,14 @@ why the filename slug is stored explicitly rather than derived.
 Fired-case variants, soot, skiving on hollow points, texture atlasing, and the belted
 and rebated-rim case families. All have reserved slots in the naming scheme and spec
 format, so none is blocked.
+
+**Belted** is the one case family still missing — .300 Win Mag, .375 H&H. Structurally
+it is an extractor groove inverted: a raised band placed by the same start/end/diameter
+values, so it is a branch in `cases.py` plus belt dimensions, which the published
+infoboxes do not carry and which would therefore be modelled rather than cited.
+
+Rebated and semi-rimmed *are* now supported — see the table above. A case family is
+stored as one label but resolves to three things: a head shape (grooved or flanged), a
+body shape (straight or bottleneck), and where the rim sits relative to the base. That
+decomposition is why 7.62×54mmR and 6.5×50 Arisaka cost almost no new geometry — they
+are combinations of parts that already existed.

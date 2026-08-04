@@ -21,9 +21,8 @@ from typing import Dict, List, Optional
 from .materials import CASE_BODY, CASE_HEAD
 from .profile import DETAIL_BASE, DETAIL_HIGH, UV_CAP, Profile, ProfilePoint
 from .specs.loader import (
-    FAMILY_RIMLESS_BOTTLENECK,
-    FAMILY_RIMLESS_STRAIGHT,
-    FAMILY_RIMMED,
+    BODY_BOTTLENECK,
+    HEAD_FLANGED,
     CartridgeSpec,
     PrimerSpec,
     SpecError,
@@ -164,7 +163,7 @@ def _outer_head(spec: CartridgeSpec, style: GrooveStyle) -> List[ProfilePoint]:
     rim_t = spec.value("rim_thickness")
     segs = style.corner_segments
 
-    if spec.family == FAMILY_RIMMED:
+    if spec.head_shape == HEAD_FLANGED:
         # A flange: full rim diameter for the rim thickness, then a step in to
         # the body. No extractor groove -- the rim itself is what the extractor
         # (or the revolver's ejector star) grips -- so only the edge treatment
@@ -214,17 +213,14 @@ def _outer_body(spec: CartridgeSpec) -> List[ProfilePoint]:
     case_length = spec.value("case_length")
     body_start = (
         spec.value("rim_thickness")
-        if spec.family == FAMILY_RIMMED
+        if spec.head_shape == HEAD_FLANGED
         else spec.value("groove_end")
     )
 
-    if spec.family in (FAMILY_RIMMED, FAMILY_RIMLESS_STRAIGHT):
+    if not spec.is_bottleneck:
         # Straight or gently tapered wall: a single run to the mouth. 9x19 is
         # tapered (base 9.93 -> neck 9.65); .38 Special is parallel.
         return [_pt(neck_r, case_length)]
-
-    if spec.family != FAMILY_RIMLESS_BOTTLENECK:
-        raise SpecError(f"{spec.slug}: unhandled case family {spec.family!r}")
 
     shoulder_r = spec.value("shoulder_diameter") / 2.0
     neck_length = spec.value("neck_length")
@@ -261,7 +257,7 @@ def _interior(spec: CartridgeSpec, cavity_z: float) -> List[ProfilePoint]:
     wall_base = spec.value("wall_thickness_base")
     cavity_base_r = base_r - wall_base
 
-    if spec.family == FAMILY_RIMLESS_BOTTLENECK:
+    if spec.is_bottleneck:
         shoulder_r = spec.value("shoulder_diameter") / 2.0
         neck_r = spec.value("neck_diameter") / 2.0
         neck_length = spec.value("neck_length")
@@ -294,25 +290,39 @@ def _interior(spec: CartridgeSpec, cavity_z: float) -> List[ProfilePoint]:
 
 
 def build_case_profile(
-    spec: CartridgeSpec, primer: PrimerSpec, groove_style: Optional[str] = None
+    spec: CartridgeSpec,
+    primer: Optional[PrimerSpec] = None,
+    groove_style: Optional[str] = None,
 ) -> Profile:
     """The full closed cross-section of an unfired case.
 
     `groove_style` selects how the extractor groove is cut. It defaults to
     commercial-looking radiused brass; see `GROOVE_STYLES`.
+
+    `primer` is `None` for rimfire, where the priming compound is spun into the
+    rim itself. There is then no pocket and no flash hole: the inside of the
+    case runs down to the web and stops, and the head face is a solid disc all
+    the way to the axis.
     """
     style = get_groove_style(groove_style)
     case_length = spec.value("case_length")
     rim_r = spec.value("rim_diameter") / 2.0
-    pocket_r = primer.value("diameter") / 2.0
-    pocket_depth = primer.value("pocket_depth")
     web = spec.value("web_thickness")
-    flash_r = spec.value("flash_hole_diameter") / 2.0
-    cavity_z = pocket_depth + web
+
+    if primer is None:
+        pocket_r = 0.0
+        pocket_depth = 0.0
+        flash_r = 0.0
+        cavity_z = web
+    else:
+        pocket_r = primer.value("diameter") / 2.0
+        pocket_depth = primer.value("pocket_depth")
+        flash_r = spec.value("flash_hole_diameter") / 2.0
+        cavity_z = pocket_depth + web
 
     if cavity_z >= case_length:
         raise SpecError(f"{spec.slug}: primer pocket and web fill the whole case")
-    if flash_r >= pocket_r:
+    if primer is not None and flash_r >= pocket_r:
         raise SpecError(f"{spec.slug}: flash hole is wider than the primer pocket")
 
     points: List[ProfilePoint] = []
@@ -329,11 +339,23 @@ def build_case_profile(
 
     # Across the cavity floor, down the flash hole, out along the pocket floor,
     # down the pocket wall, then out across the head face to close.
+    #
+    # Rimfire skips the middle three: the floor runs straight to the axis and
+    # down it to the head face. The axial run generates no surface, so the lathe
+    # drops it and the head comes out as a solid disc.
+    if primer is None:
+        points.append(_pt(0.0, cavity_z))
+    else:
+        points.extend(
+            [
+                _pt(flash_r, cavity_z, fillet=FILLET_EDGE),
+                _pt(flash_r, pocket_depth, fillet=FILLET_EDGE),
+                _pt(pocket_r, pocket_depth, fillet=FILLET_EDGE),
+            ]
+        )
+
     points.extend(
         [
-            _pt(flash_r, cavity_z, fillet=FILLET_EDGE),
-            _pt(flash_r, pocket_depth, fillet=FILLET_EDGE),
-            _pt(pocket_r, pocket_depth, fillet=FILLET_EDGE),
             # The head face runs from here out to the rim, closing the loop
             # against the first point. It carries the headstamp, so it gets its
             # own material and a polar UV island filling the whole texture --
@@ -344,7 +366,10 @@ def build_case_profile(
                 z=0.0,
                 material=CASE_HEAD,
                 uv_mode=UV_CAP,
-                fillet=FILLET_EDGE,
+                # No fillet on the axis: rounding a corner at r = 0 would carry
+                # the profile through negative radius and fold the head inside
+                # out. Rimfire lands here with pocket_r = 0.
+                fillet=FILLET_EDGE if pocket_r > 0 else 0.0,
             ),
         ]
     )
@@ -364,8 +389,13 @@ def _sanity_check(spec: CartridgeSpec, profile: Profile, rim_r: float, case_leng
         )
     if min(zs) < -1e-9:
         raise SpecError(f"{spec.slug}: profile dips below the head face")
-    if abs(profile.max_radius - rim_r) > 1e-6:
+    # The widest point is normally the rim, but not on a rebated case, where
+    # the rim is deliberately narrower than the body -- that is what "rebated"
+    # means, and it is why 5.7x28 would not build before this allowed for it.
+    widest = max(rim_r, spec.value("base_diameter") / 2.0)
+    if abs(profile.max_radius - widest) > 1e-6:
         raise SpecError(
             f"{spec.slug}: widest profile radius is {profile.max_radius:.3f}mm, "
-            f"expected the rim at {rim_r:.3f}mm"
+            f"expected {widest:.3f}mm (rim {rim_r:.3f}, base "
+            f"{spec.value('base_diameter') / 2.0:.3f})"
         )

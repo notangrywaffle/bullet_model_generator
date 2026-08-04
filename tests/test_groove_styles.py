@@ -19,7 +19,7 @@ from bulletgen.cases import (
     get_groove_style,
 )
 from bulletgen.specs.loader import (
-    FAMILY_RIMMED,
+    HEAD_GROOVED,
     SpecError,
     load_cartridges,
     load_primers,
@@ -28,14 +28,17 @@ from bulletgen.specs.loader import (
 CARTRIDGES = load_cartridges()
 PRIMERS = load_primers()
 STYLES = sorted(GROOVE_STYLES)
+# Cases with an extractor groove cut into the head. Selected on head shape
+# rather than family: a rimmed-bottleneck case like 7.62x54R is not "rimless",
+# but it is flanged and so has no groove for these tests to look at.
 RIMLESS = sorted(
-    slug for slug, spec in CARTRIDGES.items() if spec.family != FAMILY_RIMMED
+    slug for slug, spec in CARTRIDGES.items() if spec.head_shape == HEAD_GROOVED
 )
 ALL_SLUGS = sorted(CARTRIDGES)
 
 
 def _primer_for(slug):
-    return PRIMERS[CARTRIDGES[slug].primer]
+    return PRIMERS.get(CARTRIDGES[slug].primer)
 
 
 def _outer_run(profile):
@@ -70,7 +73,10 @@ def test_style_never_changes_published_dimensions(slug, style):
     mesh = build_case(spec, _primer_for(slug), 0, style).meshes[0]
     lo, hi = mesh.bounds()
     assert hi[2] - lo[2] == pytest.approx(spec.value("case_length"), abs=0.01)
-    assert hi[0] - lo[0] == pytest.approx(spec.value("rim_diameter"), abs=0.01)
+    # The widest point is the rim on most cases and the body on a rebated one,
+    # where the rim is deliberately the narrower of the two.
+    widest = max(spec.value("rim_diameter"), spec.value("base_diameter"))
+    assert hi[0] - lo[0] == pytest.approx(widest, abs=0.01)
 
 
 @pytest.mark.parametrize("slug", RIMLESS)

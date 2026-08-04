@@ -9,10 +9,23 @@
     9x19_headstamp_lc-12.png
     primer_small_lod0.obj
 
-The stamp designer page will eventually have to reproduce these names in
-JavaScript, so this module is deliberately pure: explicit fields in, string out,
-no filesystem access and no reliance on anything else in the package. Keep it
-that way, and mirror it rather than reimplementing it.
+This module is deliberately pure: explicit fields in, string out, no filesystem
+access and no reliance on anything else in the package. Keep it that way.
+
+**There is deliberately no JavaScript mirror of this module, and there should
+not be one.** An earlier draft assumed the designer would reproduce these names
+in JS. It does not. The static site build (`bulletgen site`) calls this module
+to produce every name the browser needs, with the variant field set to a
+sentinel, and writes them into each bundle's `bundle.json` as templates like
+`9x19_case_{variant}_lod0`. The browser substitutes one token and never
+constructs a name from parts. That is the same mitigation the cartridge slug
+already uses -- both sides read a stored value verbatim, so there is no shared
+algorithm to keep in sync. A real mirror would mean porting the validation rules
+below and the part-to-field-presence tables, permanently.
+
+`validate_slug` *is* mirrored in `tools/designer/manifest.js`, because the
+designer must reject a bad slug the visitor typed before it builds anything.
+That is a validator, not a constructor, and it is parity-tested.
 
 Two rules that are easy to get wrong and are enforced here:
 

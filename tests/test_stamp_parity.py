@@ -12,21 +12,15 @@ placement arithmetic is extracted on both sides and diffed here directly.
 Skipped when node is unavailable, since it is only needed for this check.
 """
 
-import json
 import os
-import shutil
-import subprocess
 
 import pytest
 
-from bulletgen.stamp import StampSpec, layout_of
+from bulletgen.stamp import DEFAULT_SIZE, StampSpec, layout_of
 
-DESIGNER = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "designer"
-)
-NODE = shutil.which("node")
+from .nodeprobe import DESIGNER, requires_node, run
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
+pytestmark = requires_node
 
 # Spread across the interesting corners: a default, a big primer that forces
 # the text outward, a huge font that has to be shrunk to fit, and a text radius
@@ -53,35 +47,18 @@ const out = cases.map(([spec, size, primer]) => {
 });
 console.log(JSON.stringify(out));
 """
-    path = os.path.join(DESIGNER, "_parity_probe.mjs")
     js_names = {
         "text_radius": "textRadius",
         "font_size": "fontSize",
         "depth": "depth",
     }
-    payload = json.dumps(
+    return run(
+        script,
         [
             [{js_names[k]: v for k, v in overrides.items()}, size, primer]
             for overrides, size, primer in CASES
-        ]
+        ],
     )
-    try:
-        with open(path, "w", encoding="utf-8") as stream:
-            stream.write(script)
-        result = subprocess.run(
-            [NODE, path, payload],
-            cwd=DESIGNER,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-    finally:
-        if os.path.exists(path):
-            os.remove(path)
-
-    if result.returncode != 0:
-        pytest.fail(f"node probe failed:\n{result.stderr}")
-    return json.loads(result.stdout)
 
 
 def test_layouts_agree_across_languages():
@@ -100,6 +77,19 @@ def test_layouts_agree_across_languages():
         )
         assert other["primerRadius"] == pytest.approx(mine.primer_radius, abs=1e-9)
         assert other["headRadius"] == pytest.approx(mine.head_radius, abs=1e-9)
+
+
+def test_the_designer_renders_at_the_pipeline_texture_size():
+    """The download's map resolution now depends on this constant agreeing.
+
+    The designer's canvases are what a downloaded zip carries, so if they were
+    sized differently from `DEFAULT_SIZE` the static site would ship headstamps
+    at a resolution `bulletgen` never produces -- and nothing else would notice.
+    """
+    source = open(os.path.join(DESIGNER, "designer.js"), encoding="utf-8").read()
+    assert f"TEXTURE_SIZE = {DEFAULT_SIZE}" in source, (
+        f"designer.js does not render at DEFAULT_SIZE ({DEFAULT_SIZE})"
+    )
 
 
 def test_designer_defaults_match_the_python_dataclass():

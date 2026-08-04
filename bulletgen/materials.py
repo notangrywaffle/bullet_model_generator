@@ -71,6 +71,13 @@ MATERIALS: Dict[str, Material] = {
     "polymer": Material(
         "polymer", (0.145, 0.278, 0.478), shininess=70.0, specular=(0.30, 0.30, 0.35)
     ),
+    # Compressed powdered metal, sintered rather than cast. It reads as a dull
+    # grey-copper with almost no specular -- the matte finish is how you tell a
+    # frangible round from a jacketed one at a glance, so the low shininess is
+    # the distinguishing feature rather than the colour.
+    "frangible": Material(
+        "frangible", (0.545, 0.494, 0.463), shininess=8.0, specular=(0.08, 0.08, 0.08)
+    ),
 }
 
 # -- semantic names -------------------------------------------------------

@@ -219,3 +219,15 @@ __marimo__/
 
 # macOS
 .DS_Store
+
+# bulletgen
+# Build output from `bulletgen site`. Ignored on the assumption the site is
+# rebuilt at deploy time; if you would rather deploy by `git pull`, drop this
+# line and commit the directory.
+site/
+
+# Generated models. This was briefly an open question -- at 7 MB, committing
+# them so a deploy is a `git pull` was defensible. It is not open any more: the
+# set is 667 MB across 15 cartridges and two asset sets, GitHub rejects single
+# files over 100 MB, and every byte is reproducible with one command. Ignored.
+exported_models/

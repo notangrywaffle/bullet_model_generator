@@ -1,0 +1,80 @@
+// Turning a bundle into a delivery set.
+//
+// This is the part of the download that has to be *right*: the zip a user
+// unpacks into Blender should be indistinguishable from one `bulletgen`
+// generated, filename for filename and byte for byte, apart from the two
+// headstamp maps that were rasterised here rather than by Pillow.
+//
+// It is deliberately DOM-free and takes its PNGs as bytes, so
+// `tests/test_delivery_parity.py` can run it under node and diff the result
+// against an actual delivery build. Without that split the only way to check
+// this would be to look at a downloaded zip by hand.
+//
+// The transformation itself is small, because Python did the hard part:
+//
+//   * names arrive as templates carrying `{variant}` and are substituted, never
+//     constructed -- there is no naming logic on this side at all;
+//   * MTL text arrives ready-made, one set per finish;
+//   * geometry arrives unchanged, needing one line rewritten.
+
+export const TOKEN = '{variant}';
+export const TOKEN_NAME = '{variantName}';
+
+const decoder = new TextDecoder();
+
+/**
+ * Build the entry list for a delivery archive.
+ *
+ * `files` is the bundle's `Map` of name to bytes, `maps` the two rendered PNGs
+ * (omit for a cartridge with no headstamp, e.g. rimfire).
+ */
+export function assembleDelivery({ manifest, files, finish, slug, name, maps }) {
+  const mtls = manifest.mtl[finish];
+  if (!mtls) {
+    throw new Error(`bundle carries no MTL for finish "${finish}"`);
+  }
+
+  const entries = [];
+  for (const entry of manifest.entries) {
+    const stem = entry.stem.replaceAll(TOKEN, slug);
+    const source = files.get(entry.source);
+    if (!source) throw new Error(`bundle is missing ${entry.source}`);
+
+    // The OBJ names its MTL on exactly one line and nowhere else -- `o` groups
+    // come from the spec slug and `usemtl` names are semantic. Rewriting that
+    // line wholesale from the stem we already hold cannot mismatch the file we
+    // are about to write beside it.
+    entries.push({
+      name: `${stem}.obj`,
+      data: decoder.decode(source).replace(/^mtllib .*$/m, `mtllib ${stem}.mtl`),
+    });
+
+    let mtl = mtls[entry.stem].replaceAll(TOKEN, slug);
+    // No stamp means no map to point at. Deleting the matched line keeps this
+    // side ignorant of where the line goes; appending one would not.
+    if (!maps) mtl = mtl.replace(/^bump .*\n/m, '');
+    entries.push({ name: `${stem}.mtl`, data: mtl });
+  }
+
+  if (maps) {
+    entries.push({
+      name: manifest.headstamp.height.replaceAll(TOKEN, slug),
+      data: maps.height,
+    });
+    entries.push({
+      name: manifest.headstamp.normal.replaceAll(TOKEN, slug),
+      data: maps.normal,
+    });
+  }
+
+  entries.push({
+    name: 'README.txt',
+    data: manifest.readme.replaceAll(TOKEN_NAME, name),
+  });
+  return entries;
+}
+
+/** The archive's own filename, which is also a template. */
+export function archiveName(manifest, slug) {
+  return manifest.archive.replaceAll(TOKEN, slug);
+}

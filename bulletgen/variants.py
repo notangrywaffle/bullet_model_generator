@@ -38,12 +38,18 @@ class Variant:
         return not self.cartridges or cartridge_slug in self.cartridges
 
 
-def primer_fraction(spec: CartridgeSpec, primer: PrimerSpec) -> float:
+def primer_fraction(spec: CartridgeSpec, primer: Optional[PrimerSpec]) -> float:
     """How much of the case head the primer covers, as a radius fraction.
 
     The stamp layout needs this to keep text out of the middle, where the
     primer would hide it. Derived from published dimensions on both sides.
+
+    Zero on a rimfire: there is no primer, so the whole head is available and
+    the stamp can use the middle. Real rimfire headstamps are a single letter
+    sitting right there.
     """
+    if primer is None:
+        return 0.0
     return primer.value("diameter") / spec.value("rim_diameter")
 
 
@@ -126,17 +132,39 @@ def load_variants(manifest: dict) -> Dict[str, Variant]:
     return out
 
 
+def _quotable(value: str, field: str) -> str:
+    """Refuse text that would need TOML escaping.
+
+    Neither this nor its JavaScript mirror escapes, and escaping on one side
+    only would silently emit a manifest that no longer parses. Rejecting is the
+    honest option, and it matters more since the static designer lets anyone
+    type a manufacturer name.
+    """
+    if '"' in value or "\\" in value:
+        raise SpecError(
+            f"{field} {value!r} must not contain a quote or a backslash: TOML "
+            f"would need escaping, and the manifest is meant to stay "
+            f"hand-editable"
+        )
+    return value
+
+
 def to_toml_block(variant: Variant) -> str:
     """Serialise a variant back to TOML, for the designer's write-back.
 
     Hand-written rather than via a library so the output keeps the same shape
     and ordering as the hand-authored blocks already in the manifest -- a
     write-back that reformatted the file would make its diffs unreadable.
+
+    Mirrored by `toTomlBlock` in `tools/designer/manifest.js`, which the static
+    site uses because there is no server to ask. Keep the two in step; the
+    omit-if-default rules below are the part most likely to drift, and
+    `tests/test_toml_parity.py` diffs them.
     """
     stamp = variant.stamp
     lines = [
         f"[variants.{variant.slug}]",
-        f'name = "{variant.name}"',
+        f'name = "{_quotable(variant.name, "name")}"',
         f'groove_style = "{variant.groove_style}"',
         f'finish = "{variant.finish}"',
     ]
@@ -144,11 +172,13 @@ def to_toml_block(variant: Variant) -> str:
         listed = ", ".join(f'"{c}"' for c in variant.cartridges)
         lines.append(f"cartridges = [{listed}]")
 
-    stamp_fields = [f'manufacturer = "{stamp.manufacturer}"']
+    stamp_fields = [
+        f'manufacturer = "{_quotable(stamp.manufacturer, "manufacturer")}"'
+    ]
     if stamp.calibre:
-        stamp_fields.append(f'calibre = "{stamp.calibre}"')
+        stamp_fields.append(f'calibre = "{_quotable(stamp.calibre, "calibre")}"')
     if stamp.year:
-        stamp_fields.append(f'year = "{stamp.year}"')
+        stamp_fields.append(f'year = "{_quotable(stamp.year, "year")}"')
     if stamp.nato_cross:
         stamp_fields.append("nato_cross = true")
     if abs(stamp.text_radius - 0.70) > 1e-9:

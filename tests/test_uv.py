@@ -22,7 +22,7 @@ SLUGS = sorted(CARTRIDGES)
 
 def _case(slug, lod=0):
     spec = CARTRIDGES[slug]
-    return build_case(spec, PRIMERS[spec.primer], lod).meshes[0]
+    return build_case(spec, PRIMERS.get(spec.primer), lod).meshes[0]
 
 
 def _uvs_for(mesh, material):

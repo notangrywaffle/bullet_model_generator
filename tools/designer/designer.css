@@ -30,6 +30,20 @@
   font-display: swap;
 }
 
+/* The headstamp face, and the only one that is not a UI choice. bulletgen's
+   Pillow renderer loads this exact file, so the maps in a zip downloaded from
+   the static site match the ones `bulletgen` generates. A .ttf rather than a
+   woff2 because Pillow cannot read woff2 and one shared file is the point.
+   `font-display: block` because falling back mid-render would produce a stamp
+   in the wrong typeface -- better a moment with no text. */
+@font-face {
+  font-family: 'Bulletgen Stamp';
+  src: url('./vendor/fonts/arimo-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
 /* --------------------------------------------------------------- tokens -- */
 
 :root {
@@ -104,6 +118,35 @@ body {
   padding: 14px 20px;
   border-top: 2px solid var(--ink);   /* the site's thick nav-to-content rule */
   background: var(--paper);
+}
+
+/* The complete-set link. A plain anchor to a static file rather than a button,
+   because there is nothing to build -- the browser is not involved. */
+/* The complete-set button. Sits under the two primary actions, so it wants
+   separating from them rather than sitting flush. */
+#full-archive {
+  margin-top: 10px;
+}
+
+/* The generated manifest block, on the static site. Monospace and selectable:
+   its job is to be read and copied, and it is the fallback when the clipboard
+   API is unavailable. */
+.toml-out {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper-shade, #f4f1ea);
+  border: 1px solid var(--rule, #cfc8ba);
+  resize: vertical;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
 }
 
 h1 {

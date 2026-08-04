@@ -39,9 +39,30 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 #: head, which is comfortable; 256 is the practical floor.
 DEFAULT_SIZE = 512
 
+#: The vendored face, shared with the designer. `tools/` sits outside the
+#: package, so this resolves from the repo root and is simply absent in a
+#: non-editable install -- in which case the system fonts below take over.
+VENDORED_FONT = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "tools",
+    "designer",
+    "vendor",
+    "fonts",
+    "arimo-bold.ttf",
+)
+
 #: Fonts to try, in order. Headstamps are stamped with plain grotesque
 #: capitals, so anything condensed and bold is closer than a serif.
+#:
+#: The vendored face comes first, and that ordering is load-bearing rather than
+#: cosmetic. A zip downloaded from the static site carries headstamp maps
+#: rasterised by the *browser*, so the two sides have to agree on the font or
+#: the same design produces visibly different letterforms depending on which
+#: one drew it. `tools/designer/designer.css` loads this same file and
+#: `stamp.js` names it first. The system fonts remain as a fallback for a
+#: checkout without `tools/`, where nothing is being compared anyway.
 FONT_CANDIDATES = (
+    VENDORED_FONT,
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
