@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from typing import List, Optional, Sequence
 
-from .materials import write_mtl
+from .materials import DEFAULT_FINISH, write_mtl
 from .mesh import Mesh
 
 #: The single conversion point. 1 Blender unit = 1 metre.
@@ -78,11 +78,17 @@ def write_obj(
     *,
     mtl_name: Optional[str] = None,
     scale: float = MM_TO_UNITS,
+    finish: str = DEFAULT_FINISH,
+    head_map: Optional[str] = None,
 ) -> None:
     """Write `meshes` as one OBJ, with a sibling MTL.
 
     `meshes` is a sequence rather than a single mesh so the assembled round can
     keep its parts as separate `o` groups without being welded.
+
+    Materials keep their semantic names in the OBJ, so `finish` and `head_map`
+    only affect the MTL -- a nickel case and a brass one are byte-identical
+    geometry.
     """
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
@@ -116,7 +122,7 @@ def write_obj(
             v_offset += len(mesh.vertices)
 
     with open(os.path.join(directory, mtl_filename), "w", encoding="utf-8") as stream:
-        write_mtl(materials, stream)
+        write_mtl(materials, stream, finish=finish, head_map=head_map)
 
 
 def read_obj_bounds(path: str):

@@ -18,7 +18,8 @@ import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-from .profile import DETAIL_BASE, DETAIL_HIGH, Profile, ProfilePoint
+from .materials import CASE_BODY, CASE_HEAD
+from .profile import DETAIL_BASE, DETAIL_HIGH, UV_CAP, Profile, ProfilePoint
 from .specs.loader import (
     FAMILY_RIMLESS_BOTTLENECK,
     FAMILY_RIMLESS_STRAIGHT,
@@ -28,7 +29,7 @@ from .specs.loader import (
     SpecError,
 )
 
-BRASS = "brass"
+BRASS = CASE_BODY  # kept as a name for callers; the head is CASE_HEAD
 
 #: Corner radii in mm. Small enough to read as a crisp edge, big enough to catch
 #: a highlight at lod0. Dropped entirely at lod1, where corners snap back sharp.
@@ -333,10 +334,18 @@ def build_case_profile(
             _pt(flash_r, cavity_z, fillet=FILLET_EDGE),
             _pt(flash_r, pocket_depth, fillet=FILLET_EDGE),
             _pt(pocket_r, pocket_depth, fillet=FILLET_EDGE),
-            _pt(pocket_r, 0.0, fillet=FILLET_EDGE),
-            # Head face runs out to the rim, closing against the first point.
-            # The headstamp pass will want these faces as their own UV island;
-            # they are identifiable as the faces at z == 0.
+            # The head face runs from here out to the rim, closing the loop
+            # against the first point. It carries the headstamp, so it gets its
+            # own material and a polar UV island filling the whole texture --
+            # under the cylindrical unwrap used everywhere else it would occupy
+            # a sliver of v space and the stamp would be illegible.
+            ProfilePoint(
+                r=pocket_r,
+                z=0.0,
+                material=CASE_HEAD,
+                uv_mode=UV_CAP,
+                fillet=FILLET_EDGE,
+            ),
         ]
     )
 

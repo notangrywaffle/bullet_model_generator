@@ -27,7 +27,7 @@ import math
 from typing import List, Optional, Tuple
 
 from .mesh import Face, Mesh
-from .profile import DETAIL_BASE, DETAIL_HIGH, Profile, prepare
+from .profile import DETAIL_BASE, DETAIL_HIGH, UV_CAP, Profile, prepare
 
 #: Profile corners meeting at more than this angle get split normals.
 DEFAULT_SHARP_ANGLE_DEG = 30.0
@@ -87,17 +87,29 @@ def revolve(
     points = profile.points
     n = len(points)
     materials = profile.resolved_materials(material_default)
+    uv_modes = profile.resolved_uv_modes()
     edge_normals = _edge_normals(points)
     cumulative = _arc_lengths(points)
     total_length = cumulative[-1]
     if total_length <= 0:
         raise ValueError(f"profile {profile.name!r} has zero length")
 
+    # Radius that a cap unwrap maps to the edge of the texture. The widest point
+    # of the profile is the rim, which is exactly the extent of the case head.
+    cap_reference = profile.max_radius
+
     sharp_cos = math.cos(math.radians(sharp_angle_deg))
 
     # Build vertex rows. A smooth point contributes one row with an averaged
-    # normal; a sharp point contributes two, one per adjacent edge, so the
-    # crease survives export. `row_for[(point, edge)]` finds the right one.
+    # normal; a point that needs a split contributes two, one per adjacent edge.
+    # `row_for[(point, edge)]` finds the right one.
+    #
+    # There are two independent reasons to split. A sharp corner needs separate
+    # normals so the crease survives export. A change of UV mode needs separate
+    # texture coordinates -- but its normals stay averaged, because that is a
+    # texture seam and not a shading crease. The case head runs into the rim
+    # through a fillet, so without this it would be smooth, share vertices, and
+    # have nowhere to put a second set of UVs.
     rows: List[dict] = []
     row_for: dict = {}
     for i, point in enumerate(points):
@@ -106,18 +118,28 @@ def revolve(
         pn = edge_normals[prev_edge]
         tn = edge_normals[this_edge]
         v = cumulative[i] / total_length
+        prev_uv, this_uv = uv_modes[prev_edge], uv_modes[this_edge]
+
+        ar, az = pn[0] + tn[0], pn[1] + tn[1]
+        length = math.hypot(ar, az)
+        averaged = (ar / length, az / length) if length > 1e-12 else tn
 
         is_sharp = (pn[0] * tn[0] + pn[1] * tn[1]) < sharp_cos
-        if is_sharp:
-            for edge, normal in ((prev_edge, pn), (this_edge, tn)):
+        if is_sharp or prev_uv != this_uv:
+            prev_normal, this_normal = (pn, tn) if is_sharp else (averaged, averaged)
+            for edge, normal, uv_mode in (
+                (prev_edge, prev_normal, prev_uv),
+                (this_edge, this_normal, this_uv),
+            ):
                 row_for[(i, edge)] = len(rows)
-                rows.append({"r": point.r, "z": point.z, "n": normal, "v": v})
+                rows.append(
+                    {"r": point.r, "z": point.z, "n": normal, "v": v, "uv": uv_mode}
+                )
         else:
-            ar, az = pn[0] + tn[0], pn[1] + tn[1]
-            length = math.hypot(ar, az)
-            normal = (ar / length, az / length) if length > 1e-12 else tn
             row_for[(i, prev_edge)] = row_for[(i, this_edge)] = len(rows)
-            rows.append({"r": point.r, "z": point.z, "n": normal, "v": v})
+            rows.append(
+                {"r": point.r, "z": point.z, "n": averaged, "v": v, "uv": this_uv}
+            )
 
     # Emit vertices: segments + 1 columns, the last duplicating the first so the
     # UV seam has u = 1 rather than wrapping to 0.
@@ -131,7 +153,13 @@ def revolve(
             theta = 2.0 * math.pi * (s / segments)
             cos_t, sin_t = math.cos(theta), math.sin(theta)
             vertices.append((row["r"] * cos_t, row["r"] * sin_t, row["z"]))
-            uvs.append((s / segments, row["v"]))
+            if row["uv"] == UV_CAP:
+                # Disc mapped into the unit square, so the whole texture is
+                # available to the headstamp rather than a sliver of it.
+                frac = (row["r"] / cap_reference) if cap_reference > 0 else 0.0
+                uvs.append((0.5 + frac * cos_t * 0.5, 0.5 + frac * sin_t * 0.5))
+            else:
+                uvs.append((s / segments, row["v"]))
             if row["r"] < POLE_EPSILON and abs(nr) > 1e-9:
                 # On-axis ring: the radial part of the normal has no meaningful
                 # direction, so fall back to the axial component alone.

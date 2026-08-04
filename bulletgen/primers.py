@@ -17,7 +17,9 @@ from typing import List
 from .profile import Profile, ProfilePoint
 from .specs.loader import PrimerSpec, SpecError
 
-PRIMER_MATERIAL = "nickel"
+from .materials import PRIMER_CUP
+
+PRIMER_MATERIAL = PRIMER_CUP
 
 FILLET_EDGE = 0.08
 
