@@ -45,8 +45,12 @@ flash_hole_diameter = 1.50
 # bullet weight: 115 gr at an assumed 10.75 g/cm3 (lead core, copper jacket).
 # This is the softest data in the file -- if real measured bullet lengths are
 # available they should replace these outright.
-projectile_length = 12.80          # 115gr FMJ, mass-calibrated
-projectile_nose_length = 5.38      # ogive; remainder is bearing surface
+#
+# `projectile_nose_length` is deliberately absent: it defaults to the exposed
+# length (overall - case = 10.54mm), putting the start of the ogive at the case
+# mouth. Photographs of loaded 9mm show essentially no bare cylinder above the
+# mouth. The resulting ogive is 1.80 calibre, normal for a pistol round nose.
+projectile_length = 15.19          # 115gr FMJ, mass-calibrated
 projectile_meplat_diameter = 1.20  # small flat at the tip
 projectile_boat_tail_length = 0.0  # flat base
 
@@ -77,9 +81,10 @@ wall_thickness_base = 0.75
 flash_hole_diameter = 2.00
 neck_length = 6.10                 # base of neck to case mouth
 # 62 gr at an assumed 9.05 g/cm3 (steel penetrator + lead + copper jacket).
-# Independently agrees with the widely quoted ~23mm M855 length to within 0.1mm.
-projectile_length = 22.90          # 62gr M855, mass-calibrated
-projectile_nose_length = 11.91     # long ogive
+# Independently agrees with the widely quoted ~23mm M855 length.
+# Nose defaults to the exposed length (12.70mm), giving a 5.8 calibre ogive --
+# a long spitzer, as expected for a rifle bullet.
+projectile_length = 23.24          # 62gr M855, mass-calibrated
 projectile_meplat_diameter = 0.60
 projectile_boat_tail_length = 2.60
 projectile_boat_tail_angle_deg = 9.0
@@ -107,7 +112,7 @@ web_thickness = 1.60
 wall_thickness_base = 0.50
 flash_hole_diameter = 1.70
 # 158 gr at an assumed 11.20 g/cm3 (essentially solid lead, unjacketed).
-projectile_length = 16.10          # 158gr round nose, mass-calibrated
-projectile_nose_length = 5.80      # blunt round nose
+# Nose defaults to the exposed length (10.03mm), a 1.89 calibre round nose.
+projectile_length = 17.82          # 158gr round nose, mass-calibrated
 projectile_meplat_diameter = 2.60
 projectile_boat_tail_length = 0.0

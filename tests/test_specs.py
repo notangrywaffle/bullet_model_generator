@@ -69,8 +69,27 @@ def test_interior_fits_inside_the_case(slug):
 @pytest.mark.parametrize("slug", sorted(CARTRIDGES))
 def test_projectile_leaves_room_for_a_bearing_surface(slug):
     spec = CARTRIDGES[slug]
-    assert spec.value("projectile_nose_length") < spec.value("projectile_length")
+    assert spec.nose_length < spec.value("projectile_length")
     assert spec.value("projectile_length") < spec.value("overall_length")
+
+
+@pytest.mark.parametrize("slug", sorted(CARTRIDGES))
+def test_exposed_length_is_derived_from_published_values(slug):
+    spec = CARTRIDGES[slug]
+    assert spec.exposed_projectile_length == pytest.approx(
+        spec.value("overall_length") - spec.value("case_length")
+    )
+    # However long the projectile is, this much of it shows.
+    assert spec.value("projectile_length") > spec.exposed_projectile_length
+
+
+@pytest.mark.parametrize("slug", sorted(CARTRIDGES))
+def test_ogive_covers_the_whole_exposed_projectile(slug):
+    # Loaded rounds show essentially no bare cylinder above the case mouth --
+    # the taper starts at the mouth. A nose shorter than the exposed length
+    # leaves a straight section that reads as wrong against photographs.
+    spec = CARTRIDGES[slug]
+    assert spec.nose_length >= spec.exposed_projectile_length - 0.01
 
 
 def test_primers_are_shared_and_seat_below_flush():

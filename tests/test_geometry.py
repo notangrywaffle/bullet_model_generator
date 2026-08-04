@@ -110,6 +110,51 @@ def test_primer_seats_inside_its_pocket(slug):
 
 
 @pytest.mark.parametrize("slug", CARTRIDGE_IDS)
+def test_projectile_tapers_from_the_case_mouth_upward(slug):
+    """No bare cylinder should show above the mouth on a loaded round.
+
+    Photographs show the ogive starting at the case mouth. Measured here on the
+    assembled round: a millimetre above the mouth the projectile must already
+    be narrower than full diameter, and it must keep narrowing.
+    """
+    spec = CARTRIDGES[slug]
+    model = build_round(spec, _primer_for(slug), TYPES["fmj"], 0)
+    projectile = next(m for m in model.meshes if "projectile" in m.name)
+    mouth_z = spec.value("case_length")
+    full_r = spec.value("bullet_diameter") / 2.0
+
+    # Widest radius at each distinct height on the projectile.
+    levels = {}
+    for x, y, z in projectile.vertices:
+        key = round(z, 4)
+        levels[key] = max(levels.get(key, 0.0), math.hypot(x, y))
+    heights = sorted(levels)
+
+    widest_at = max(heights, key=lambda z: levels[z])
+    assert widest_at <= mouth_z + 0.01, (
+        f"projectile is still at full diameter {widest_at - mouth_z:.2f}mm above "
+        f"the case mouth; the ogive should begin at the mouth"
+    )
+
+    above = [z for z in heights if z > mouth_z]
+    radii = [levels[z] for z in above]
+    assert all(b <= a + 1e-9 for a, b in zip(radii, radii[1:])), (
+        "projectile widens again above the case mouth"
+    )
+
+    # And it must taper appreciably, not merely stop growing.
+    def radius_at(target):
+        below = max(z for z in heights if z <= target)
+        above_z = min(z for z in heights if z >= target)
+        if above_z == below:
+            return levels[below]
+        t = (target - below) / (above_z - below)
+        return levels[below] + t * (levels[above_z] - levels[below])
+
+    assert radius_at(mouth_z + 3.0) < full_r * 0.97
+
+
+@pytest.mark.parametrize("slug", CARTRIDGE_IDS)
 def test_projectile_seats_inside_the_case_mouth(slug):
     spec = CARTRIDGES[slug]
     model = build_round(spec, _primer_for(slug), TYPES["fmj"], 0)

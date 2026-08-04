@@ -105,7 +105,8 @@ def build_projectile_profile(spec: CartridgeSpec, ptype: ProjectileType) -> Prof
     """Closed cross-section of a projectile, origin at its base."""
     base_r = spec.value("bullet_diameter") / 2.0
     length = spec.value("projectile_length")
-    nose_length = spec.value("projectile_nose_length")
+    # Defaults to the exposed length, so the ogive starts at the case mouth.
+    nose_length = spec.nose_length
     meplat_r = spec.get("projectile_meplat_diameter", 0.0) / 2.0
 
     if nose_length >= length:

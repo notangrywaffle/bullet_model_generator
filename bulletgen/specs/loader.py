@@ -69,6 +69,31 @@ class CartridgeSpec:
         return self.primer != NO_PRIMER
 
     @property
+    def exposed_projectile_length(self) -> float:
+        """How much projectile shows above the case mouth.
+
+        Derived from two published values, so it is not a guess: whatever the
+        projectile's total length, exactly this much of it is visible on a
+        loaded round.
+        """
+        return self.value("overall_length") - self.value("case_length")
+
+    @property
+    def nose_length(self) -> float:
+        """Ogive length, defaulting to the exposed length.
+
+        Photographs of loaded rounds show the curve beginning at or just below
+        the case mouth, with little or no bare cylinder visible. Deriving the
+        nose this way rather than storing a guess keeps that true, and keeps it
+        true if the published overall length is ever corrected.
+
+        A spec may still set `projectile_nose_length` explicitly -- a wadcutter
+        has no ogive at all, and some designs do show a shank above the mouth.
+        """
+        explicit = self.get("projectile_nose_length")
+        return explicit if explicit is not None else self.exposed_projectile_length
+
+    @property
     def mouth_wall_thickness(self) -> float:
         """Derived, not modelled: the case mouth grips the projectile.
 
@@ -180,6 +205,20 @@ def _validate_cartridge(spec: CartridgeSpec) -> None:
     head_stack = spec.value("web_thickness")
     if head_stack >= spec.value("case_length"):
         raise SpecError(f"{spec.slug}: web thickness exceeds the case length")
+
+    if spec.get("projectile_length") is not None:
+        if spec.nose_length >= spec.value("projectile_length"):
+            raise SpecError(
+                f"{spec.slug}: nose length {spec.nose_length:.2f}mm leaves no "
+                f"bearing surface in a {spec.value('projectile_length'):.2f}mm "
+                f"projectile"
+            )
+        if spec.value("projectile_length") <= spec.exposed_projectile_length:
+            raise SpecError(
+                f"{spec.slug}: projectile is shorter than the "
+                f"{spec.exposed_projectile_length:.2f}mm that must show above "
+                f"the case mouth"
+            )
 
 
 def load_projectile_types(path: str = PROJECTILES_PATH) -> Dict[str, ProjectileType]:
