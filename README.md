@@ -20,8 +20,20 @@ Import any `.obj` into Blender; the `.mtl` beside it carries the colours.
 ```bash
 .venv/bin/python -m bulletgen --list                     # what's available
 .venv/bin/python -m bulletgen --cartridge 9x19 --lod 1   # just one, while iterating
+.venv/bin/python -m bulletgen --groove-style chamfered   # try a different case head
 .venv/bin/python -m pytest -q                            # verify
 ```
+
+## Extractor groove styles
+
+Real cases differ in how the extractor groove is cut — square, chamfered, radiused,
+long-tapered. That is a manufacturer trait rather than a property of the cartridge:
+standards fix the groove diameter and bounds, but the corner profile is the shape of
+the form tool. Pick one with `--groove-style`, or set `groove_style` per cartridge in
+`manifest.toml`.
+
+The face the extractor actually grips stays near perpendicular in every style, since
+that one is functional rather than cosmetic.
 
 ## What it produces
 

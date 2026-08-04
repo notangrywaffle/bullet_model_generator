@@ -45,6 +45,11 @@ class ProfilePoint:
     #: Corner radius in mm, expanded into an arc by `apply_fillets`. Ignored on
     #: the first and last points of an open run and on points at r == 0.
     fillet: float = 0.0
+    #: Arc segments for this corner, overriding the LOD default. `1` yields two
+    #: points with a straight line between them -- that is, a chamfer rather
+    #: than a radius. Which one a case shows is a manufacturing artefact of the
+    #: form tool that cut it, so it is a per-corner choice, not a global one.
+    fillet_segments: Optional[int] = None
 
     def with_(self, **kwargs) -> "ProfilePoint":
         return replace(self, **kwargs)
@@ -175,8 +180,18 @@ def apply_fillets(profile: Profile, segments: int = 3) -> Profile:
         if point.fillet <= 0.0:
             out.append(point)
             continue
+        # A per-corner override picks a chamfer (1 segment, so a straight cut)
+        # over a radius. The LOD default still gates whether either happens.
+        corner_segments = (
+            point.fillet_segments if point.fillet_segments is not None else segments
+        )
+        if corner_segments <= 0:
+            out.append(point)
+            continue
         out.extend(
-            _corner_arc(pts[(i - 1) % n], point, pts[(i + 1) % n], point.fillet, segments)
+            _corner_arc(
+                pts[(i - 1) % n], point, pts[(i + 1) % n], point.fillet, corner_segments
+            )
         )
     return Profile(out, profile.name)
 

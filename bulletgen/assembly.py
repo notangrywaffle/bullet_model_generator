@@ -13,7 +13,7 @@ line up without anyone having to move them.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from . import cases, primers, projectiles
 from .lathe import build as lathe_build
@@ -38,8 +38,13 @@ class BuiltModel:
         return sum(m.triangle_count for m in self.meshes)
 
 
-def build_case(spec: CartridgeSpec, primer: PrimerSpec, lod: int) -> BuiltModel:
-    profile = cases.build_case_profile(spec, primer)
+def build_case(
+    spec: CartridgeSpec,
+    primer: PrimerSpec,
+    lod: int,
+    groove_style: Optional[str] = None,
+) -> BuiltModel:
+    profile = cases.build_case_profile(spec, primer, groove_style)
     mesh = lathe_build(
         profile, lod, material_default=cases.BRASS, name=f"{spec.slug}_case"
     )
@@ -87,6 +92,7 @@ def build_round(
     primer: PrimerSpec,
     ptype: ProjectileType,
     lod: int,
+    groove_style: Optional[str] = None,
 ) -> BuiltModel:
     """Case, seated primer and seated projectile as three groups in one model."""
     overall = spec.value("overall_length")
@@ -98,7 +104,7 @@ def build_round(
             f"outside the case (0 to {spec.value('case_length'):.2f}mm)"
         )
 
-    case_mesh = build_case(spec, primer, lod).meshes[0]
+    case_mesh = build_case(spec, primer, lod, groove_style).meshes[0]
     primer_mesh = build_primer(primer, lod).meshes[0]
     projectile_mesh = build_projectile(spec, ptype, lod).meshes[0]
 
@@ -128,11 +134,12 @@ def build_all(
     types: Dict[str, ProjectileType],
     projectile_slugs: List[str],
     lods: List[int],
+    groove_style: Optional[str] = None,
 ) -> List[BuiltModel]:
     """Every model for one cartridge. Primers are emitted separately, once."""
     out: List[BuiltModel] = []
     for lod in lods:
-        out.append(build_case(spec, primer, lod))
+        out.append(build_case(spec, primer, lod, groove_style))
         for slug in projectile_slugs:
             if slug not in types:
                 raise SpecError(
@@ -141,5 +148,5 @@ def build_all(
                 )
             ptype = types[slug]
             out.append(build_projectile(spec, ptype, lod))
-            out.append(build_round(spec, primer, ptype, lod))
+            out.append(build_round(spec, primer, ptype, lod, groove_style))
     return out

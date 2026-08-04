@@ -17,6 +17,7 @@ import sys
 from typing import Dict, List, Optional
 
 from .assembly import BuiltModel, build_all, build_primer
+from .cases import DEFAULT_GROOVE_STYLE, GROOVE_STYLES
 from .naming import LODS
 from .obj import write_obj
 from .specs.loader import (
@@ -79,7 +80,11 @@ def _plan(
             if only_projectile not in types:
                 continue
             types = [only_projectile]
-        plan[slug] = {"projectiles": types, "lods": lods}
+        plan[slug] = {
+            "projectiles": types,
+            "lods": lods,
+            "groove_style": block.get("groove_style"),
+        }
 
     if only_cartridge and not plan:
         raise SpecError(
@@ -115,6 +120,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument("--lod", type=int, choices=list(LODS))
     parser.add_argument(
+        "--groove-style",
+        choices=sorted(GROOVE_STYLES),
+        help=(
+            "how the extractor groove is cut. Real cases vary because the "
+            "profile is the shape of the form tool that cut it; standards fix "
+            "only the groove diameter and bounds. Defaults to "
+            f"{DEFAULT_GROOVE_STYLE!r}."
+        ),
+    )
+    parser.add_argument(
         "--list", action="store_true", help="list known cartridges and types, then exit"
     )
     parser.add_argument("--quiet", action="store_true")
@@ -132,6 +147,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                     f"  {spec.slug:12} {spec.name:22} {spec.family:20} "
                     f"primer={spec.primer}"
                 )
+            print("Groove styles:")
+            for name in sorted(GROOVE_STYLES):
+                marker = " (default)" if name == DEFAULT_GROOVE_STYLE else ""
+                print(f"  {name}{marker}")
             print("Projectile types:")
             for ptype in types.values():
                 print(f"  {ptype.slug:12} {ptype.name:22} nose={ptype.nose}")
@@ -144,6 +163,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         plan = _plan(
             manifest, cartridges, args.cartridge, args.projectile, args.lod
         )
+        # A per-cartridge manifest setting is the default; the flag overrides it
+        # so a style can be eyeballed without editing the manifest.
+        default_style = manifest.get("groove_style")
 
         written = 0
         primer_sizes = set()
@@ -159,8 +181,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
             if not args.quiet:
                 print(f"{spec.name} ({slug})")
+            style = args.groove_style or work["groove_style"] or default_style
             for model in build_all(
-                spec, primer, types, work["projectiles"], work["lods"]
+                spec, primer, types, work["projectiles"], work["lods"], style
             ):
                 _write(model, args.output, args.quiet)
                 written += 1

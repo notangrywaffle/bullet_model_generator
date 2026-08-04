@@ -185,6 +185,20 @@ Implementation notes that are easy to get wrong:
 - **Material regions come free.** A profile point tags the material for every face generated forward of it, which is what produces the exposed lead base, the soft-point nose and the coloured AP tip without extra machinery.
 - **Cases are hollow**, including the flash hole. Not optional — the case is a standalone deliverable and a solid one reads as a brass slug through the mouth.
 
+### Extractor groove styles
+
+The groove near the case head exists so the extractor claw can grip the case and pull it out of the chamber. Real cases vary noticeably here — square, chamfered, radiused, long-tapered — and the variation is **not** determined by cartridge. Standards give a tolerance envelope (groove diameter, rim thickness, bounds) but not a shape; within it the profile is essentially the shape of the form tool that cut it. It is therefore a **manufacturer** trait.
+
+What is and is not negotiable, which is what `GrooveStyle` in `cases.py` encodes:
+
+- **Rear wall** — the forward face of the rim, which the claw actually engages. Stays at or near perpendicular in every style. This is the functional face and a test asserts it never leans more than 10°.
+- **Forward wall** — the ramp back out to body diameter. Barely constrained; this is where most real variety lives.
+- **Head edge** — varies. A chamfer helps the case slide under the extractor claw when feeding.
+
+Four styles ship: `square`, `chamfered` (military-looking, straight bevels), `radiused` (modern commercial, the default) and `tapered`. A chamfer is expressed as a one-segment fillet, so `ProfilePoint.fillet_segments` picks a straight cut over a radius per corner. Styles converge at lod1, where all fillets are dropped.
+
+**When manufacturer profiles land with the headstamps, they should drive this**, since headstamp and groove style are both manufacturer properties. At that point case filenames will need a manufacturer field — currently a style is a build-time choice with no effect on the name, so generating two styles of the same cartridge overwrites.
+
 ### Spec data
 
 Dimensions are published by SAAMI (US) and CIP (Europe); cite which, since they disagree slightly. Each cartridge in `bulletgen/specs/cartridges.toml` splits into two blocks, and the split matters:
