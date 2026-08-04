@@ -19,3 +19,40 @@ projectiles = ["fmj", "ap"]
 
 [cartridges.38-special]
 projectiles = ["fmj", "jhp", "sp"]
+
+# Variants are manufacturers. Groove style, case finish and headstamp are all
+# things a real manufacturer decides, so binding them together here is what
+# makes the customisation tool coherent rather than a pile of loose sliders.
+#
+# `calibre` is optional: left out, the cartridge's own designation is stamped,
+# which saves repeating it for every calibre a manufacturer loads.
+# `cartridges` restricts a variant; omitted, it applies to all of them.
+
+[variants.federal]
+name = "Federal"
+groove_style = "radiused"
+finish = "brass"
+stamp = { manufacturer = "FEDERAL" }
+
+[variants.lc]
+name = "Lake City"
+groove_style = "chamfered"
+finish = "brass"
+cartridges = ["5-56x45"]
+# Military brass: manufacturer code, two-digit year, and the NATO cross that
+# marks NATO-specification ammunition.
+stamp = { manufacturer = "LC", calibre = "5.56MM", year = "12", nato_cross = true }
+
+[variants.wolf]
+name = "Wolf"
+groove_style = "square"
+finish = "steel"
+cartridges = ["9x19", "5-56x45"]
+stamp = { manufacturer = "WOLF" }
+
+[variants.speer]
+name = "Speer"
+groove_style = "tapered"
+finish = "nickel"
+cartridges = ["9x19", "38-special"]
+stamp = { manufacturer = "SPEER" }

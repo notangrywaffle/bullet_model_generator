@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bulletgen designer</title>
+<link rel="stylesheet" href="./designer.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+
+<!-- The rail holds everything that defines a variant. Order is the order you
+     work in: picking an existing variant repopulates every group below it. -->
+<aside class="rail">
+  <div class="rail-body">
+    <h1>bulletgen <span>designer</span></h1>
+    <p class="sub">Headstamp and case customisation, previewed live.</p>
+
+    <fieldset>
+      <legend>Manufacturer</legend>
+      <label for="load-variant">Load existing <select id="load-variant"></select></label>
+      <label for="slug">Slug <input type="text" id="slug" placeholder="federal" autocomplete="off"></label>
+      <label for="variant-name">Name <input type="text" id="variant-name" placeholder="Federal" autocomplete="off"></label>
+      <label class="check" for="scope-all"><input type="checkbox" id="scope-all" checked><span>All cartridges</span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Headstamp</legend>
+      <label for="manufacturer">Manufacturer <input type="text" id="manufacturer" placeholder="FEDERAL" autocomplete="off"></label>
+      <label for="calibre">Calibre <input type="text" id="calibre" placeholder="left blank, uses the cartridge" autocomplete="off"></label>
+      <label for="year">Year <input type="text" id="year" placeholder="12" autocomplete="off"></label>
+      <label class="check" for="nato"><input type="checkbox" id="nato"><span>NATO cross</span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Stamp layout</legend>
+      <label for="radius">Text radius <span class="value" id="radius-value">0.70</span>
+        <input type="range" id="radius" min="0.3" max="0.9" step="0.01"></label>
+      <label for="fontsize">Font size <span class="value" id="fontsize-value">0.11</span>
+        <input type="range" id="fontsize" min="0.05" max="0.2" step="0.005"></label>
+      <label for="depth">Depth <span class="value" id="depth-value">0.75</span>
+        <input type="range" id="depth" min="0.1" max="1" step="0.05"></label>
+      <!-- width/height are the drawing-buffer size, read as canvas.width in
+           drawGuides(). CSS sizes the element; these size the pixels. -->
+      <canvas id="flat" width="256" height="256"></canvas>
+      <p class="hint">
+        <span class="legend-key"></span> primer &nbsp;
+        <span class="legend-key rim"></span> rim.
+        Text between the two: the primer covers the middle of the head, so
+        anything drawn there is invisible on a loaded round.
+      </p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Case</legend>
+      <label for="groove">Extractor groove <select id="groove"></select></label>
+      <label for="finish">Finish <select id="finish"></select></label>
+      <p class="hint">
+        Groove profile is a manufacturer trait, not a property of the cartridge:
+        standards fix the groove diameter and bounds, but the corner shape is the
+        shape of the form tool that cut it.
+      </p>
+    </fieldset>
+
+    <p class="hint">
+      <strong>Save</strong> writes the variant into manifest.toml and renders its
+      headstamp maps; run <code>bulletgen</code> afterwards to build its models.
+      <strong>Download</strong> zips everything for the selected cartridge in the
+      current design — both LODs of case, projectiles and rounds, the primer, and
+      both headstamp maps — without needing to save first.
+    </p>
+  </div>
+
+  <div class="rail-actions">
+    <button id="save">Save to manifest</button>
+    <button class="ghost" id="download">Download this cartridge</button>
+  </div>
+</aside>
+
+<section class="viewport">
+  <!-- .stage is the box viewer.js measures. It must stay free of padding and
+       borders; see the note on .stage in designer.css. -->
+  <div class="stage">
+    <canvas id="view"></canvas>
+    <div class="status" id="status"></div>
+  </div>
+
+  <!-- Subject options: these change what you are looking at, not what gets
+       saved, which is why they sit with the preview rather than in the rail. -->
+  <div class="viewbar">
+    <label class="viewbar-field" for="cartridge"><span>Cartridge</span><select id="cartridge"></select></label>
+    <label class="viewbar-field" for="part"><span>Show</span><select id="part">
+      <option value="round">Assembled round</option>
+      <option value="case">Case only</option>
+    </select></label>
+    <label class="viewbar-field" for="projectile"><span>Projectile</span><select id="projectile"></select></label>
+    <label class="viewbar-field" for="lod"><span>Detail</span><select id="lod">
+      <option value="0">lod0 (high)</option>
+      <option value="1">lod1 (low)</option>
+    </select></label>
+    <button class="ghost" id="head-on">Look at the headstamp</button>
+  </div>
+</section>
+
+<script type="module" src="./designer.js"></script>
+</body>
+</html>

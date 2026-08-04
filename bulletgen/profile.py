@@ -31,6 +31,14 @@ from typing import Iterable, List, Optional, Sequence
 DETAIL_BASE = 0
 DETAIL_HIGH = 1
 
+#: Cylindrical unwrap: u is the angle, v the distance along the profile. Right
+#: for anything tubular, which is nearly all of a cartridge.
+UV_CYLINDRICAL = "cylindrical"
+#: Polar unwrap filling the texture square, for a flat disc viewed face-on. The
+#: case head needs this: under a cylindrical unwrap it gets a sliver of v space
+#: and a headstamp drawn on it would be illegible.
+UV_CAP = "cap"
+
 
 @dataclass(frozen=True)
 class ProfilePoint:
@@ -41,6 +49,9 @@ class ProfilePoint:
     #: Material for faces generated forward of this point. `None` inherits the
     #: previous point's material.
     material: Optional[str] = None
+    #: UV unwrap for faces generated forward of this point, same inheritance
+    #: rule as `material`. A change here forces a texture seam in the lathe.
+    uv_mode: Optional[str] = None
     detail: int = DETAIL_BASE
     #: Corner radius in mm, expanded into an arc by `apply_fillets`. Ignored on
     #: the first and last points of an open run and on points at r == 0.
@@ -87,11 +98,19 @@ class Profile:
 
     def resolved_materials(self, default: str) -> List[str]:
         """Per-point material with `None` inherited from the previous point."""
+        return self._resolved("material", default)
+
+    def resolved_uv_modes(self, default: str = UV_CYLINDRICAL) -> List[str]:
+        """Per-point UV mode, inherited the same way as materials."""
+        return self._resolved("uv_mode", default)
+
+    def _resolved(self, field: str, default: str) -> List[str]:
         out: List[str] = []
         current = default
         for point in self.points:
-            if point.material is not None:
-                current = point.material
+            value = getattr(point, field)
+            if value is not None:
+                current = value
             out.append(current)
         return out
 
@@ -203,18 +222,28 @@ def filter_detail(profile: Profile, max_detail: int) -> Profile:
     boundary, so its material is pushed onto the next surviving point.
     """
     kept: List[ProfilePoint] = []
-    pending_material: Optional[str] = None
+    pending: dict = {}
     for point in profile.points:
         if point.detail <= max_detail:
-            if pending_material is not None and point.material is None:
-                point = point.with_(material=pending_material)
-            pending_material = None
+            carry = {
+                field: value
+                for field, value in pending.items()
+                if getattr(point, field) is None
+            }
+            if carry:
+                point = point.with_(**carry)
+            pending = {}
             kept.append(point)
-        elif point.material is not None:
-            pending_material = point.material
+        else:
+            for field in ("material", "uv_mode"):
+                value = getattr(point, field)
+                if value is not None:
+                    pending[field] = value
 
-    if pending_material is not None and kept:
-        kept[0] = kept[0].with_(material=pending_material)
+    # A transition on a dropped trailing point still has to land somewhere, or
+    # the loop closes with the wrong material on its last face.
+    if pending and kept:
+        kept[0] = kept[0].with_(**pending)
 
     return Profile(kept, profile.name)
 
@@ -225,9 +254,15 @@ def dedupe(profile: Profile, tolerance: float = 1e-6) -> Profile:
     out: List[ProfilePoint] = []
     for point in pts:
         if out and math.hypot(point.r - out[-1].r, point.z - out[-1].z) < tolerance:
-            # Keep an explicit material change even when the point is a duplicate.
-            if point.material is not None:
-                out[-1] = out[-1].with_(material=point.material)
+            # Keep explicit material and UV transitions even when the point
+            # itself is a duplicate; losing them silently moves a boundary.
+            carry = {
+                field: getattr(point, field)
+                for field in ("material", "uv_mode")
+                if getattr(point, field) is not None
+            }
+            if carry:
+                out[-1] = out[-1].with_(**carry)
             continue
         out.append(point)
     while (
@@ -241,6 +276,48 @@ def dedupe(profile: Profile, tolerance: float = 1e-6) -> Profile:
 def prepare(profile: Profile, *, max_detail: int, fillet_segments: int) -> Profile:
     """Full profile pre-pass: fillet, then filter by LOD, then dedupe."""
     return dedupe(filter_detail(apply_fillets(profile, fillet_segments), max_detail))
+
+
+def self_intersections(profile: Profile) -> List[tuple]:
+    """Pairs of non-adjacent profile segments that cross.
+
+    A profile that folds back through itself still lathes and still comes out
+    watertight, so the usual checks pass -- but the faces on the folded stretch
+    end up pointing into the solid, which reads as inverted normals on the
+    model. That is how a hollow point whose cavity was wider than the nose
+    opening it sits in got shipped: nothing else caught it.
+    """
+    points = profile.points
+    n = len(points)
+    out: List[tuple] = []
+    for i in range(n):
+        a1 = points[i]
+        a2 = points[(i + 1) % n]
+        for j in range(i + 1, n):
+            # Adjacent segments share an endpoint by definition.
+            if j == i or (j + 1) % n == i or (i + 1) % n == j:
+                continue
+            b1 = points[j]
+            b2 = points[(j + 1) % n]
+            if _segments_cross(a1, a2, b1, b2):
+                out.append((i, j))
+    return out
+
+
+def _orientation(p, q, r) -> float:
+    return (q.r - p.r) * (r.z - p.z) - (q.z - p.z) * (r.r - p.r)
+
+
+def _segments_cross(a1, a2, b1, b2, tolerance: float = 1e-9) -> bool:
+    d1 = _orientation(b1, b2, a1)
+    d2 = _orientation(b1, b2, a2)
+    d3 = _orientation(a1, a2, b1)
+    d4 = _orientation(a1, a2, b2)
+    # Strict crossing only: profiles legitimately touch at the axis and at
+    # coincident radii, and treating those as intersections would be noise.
+    if (d1 * d2 < -tolerance) and (d3 * d4 < -tolerance):
+        return True
+    return False
 
 
 def loop(points: Iterable[ProfilePoint], name: str = "") -> Profile:

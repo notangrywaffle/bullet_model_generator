@@ -47,6 +47,17 @@ PARTS_WITH_PROJECTILE_TYPE = (PART_PROJECTILE, PART_ROUND)
 #: firing is precisely what separates the case from the projectile.
 PARTS_WITH_FIRED_STATE = (PART_CASE, PART_PRIMER)
 
+#: Parts that carry case geometry, and so vary by variant. A variant slug means
+#: one of two things depending on which set it belongs to:
+#:
+#: * In the **preview** set it is a groove style, because the browser applies
+#:   stamp and finish live and only the geometry needs prebuilding.
+#: * In the **delivery** set it is a manufacturer, which binds a groove style,
+#:   a finish and a headstamp together.
+#:
+#: The directory disambiguates, which is why the field itself is just a slug.
+PARTS_WITH_VARIANT = (PART_CASE, PART_ROUND)
+
 LOD_HIGH = 0
 LOD_LOW = 1
 LODS = (LOD_HIGH, LOD_LOW)
@@ -91,6 +102,10 @@ class ModelName:
     #: Primer size slug (`small`/`large`). Only set on primers.
     primer_size: Optional[str] = None
     projectile_type: Optional[str] = None
+    #: Groove style or manufacturer, depending on the set. Optional: an
+    #: untagged case is still a valid name, which keeps the plain generator
+    #: output readable when no variants are in play.
+    variant: Optional[str] = None
     fired: bool = False
 
     def __post_init__(self) -> None:
@@ -125,6 +140,14 @@ class ModelName:
         if self.projectile_type is not None:
             validate_slug(self.projectile_type, field="projectile_type")
 
+        if self.variant is not None:
+            if self.part not in PARTS_WITH_VARIANT:
+                raise NamingError(
+                    f"{self.part} carries no case geometry, so it has no variant; "
+                    f"only {PARTS_WITH_VARIANT} do"
+                )
+            validate_slug(self.variant, field="variant")
+
         if self.fired and self.part not in PARTS_WITH_FIRED_STATE:
             raise NamingError(
                 f"{self.part} has no fired state; only {PARTS_WITH_FIRED_STATE} do"
@@ -139,6 +162,8 @@ class ModelName:
             fields = [self.cartridge, self.part]
             if self.projectile_type is not None:
                 fields.append(self.projectile_type)
+            if self.variant is not None:
+                fields.append(self.variant)
         fields.append(f"lod{self.lod}")
         if self.fired:
             fields.append(FIRED_SUFFIX)
@@ -175,26 +200,53 @@ class ModelName:
         if len(fields) < 2:
             raise NamingError(f"{name!r} is missing a cartridge or part field")
         cartridge, part = fields[0], fields[1]
-        projectile_type = fields[2] if len(fields) > 2 else None
-        if len(fields) > 3:
+        rest = fields[2:]
+
+        # Which optional fields are present follows from the part, so a varying
+        # field count stays unambiguous. A projectile's third field can only be
+        # its type; a case's can only be a variant.
+        projectile_type = None
+        variant = None
+        if part in PARTS_WITH_PROJECTILE_TYPE:
+            if not rest:
+                raise NamingError(f"{name!r} is missing a projectile type")
+            projectile_type, rest = rest[0], rest[1:]
+        if rest and part in PARTS_WITH_VARIANT:
+            variant, rest = rest[0], rest[1:]
+        if rest:
             raise NamingError(f"{name!r} has more fields than the scheme allows")
 
         return cls(
             part=part,
             cartridge=cartridge,
             projectile_type=projectile_type,
+            variant=variant,
             lod=lod,
             fired=fired,
         )
 
 
-def headstamp_filename(cartridge: str, stamp: str, ext: str = "png") -> str:
-    """Name a headstamp height map.
+#: Map kinds. Height is canonical; the normal is derived from it.
+MAP_HEIGHT = "height"
+MAP_NORMAL = "normal"
+MAP_KINDS = (MAP_HEIGHT, MAP_NORMAL)
+
+
+def headstamp_filename(
+    cartridge: str, stamp: str, kind: str = MAP_HEIGHT, ext: str = "png"
+) -> str:
+    """Name a headstamp map.
 
     Deliberately not a `ModelName`: a headstamp carries a stamp variant but no
     LOD, because one map serves both poly levels. Do not generate per-LOD
     duplicates.
+
+    The height map takes the bare name because it is the source of truth; the
+    derived normal is suffixed.
     """
     validate_slug(cartridge, field="cartridge")
     validate_slug(stamp, field="stamp")
-    return f"{cartridge}_{HEADSTAMP_PART}_{stamp}.{ext.lstrip('.')}"
+    if kind not in MAP_KINDS:
+        raise NamingError(f"unknown map kind {kind!r}, expected one of {MAP_KINDS}")
+    suffix = "" if kind == MAP_HEIGHT else f"_{kind}"
+    return f"{cartridge}_{HEADSTAMP_PART}_{stamp}{suffix}.{ext.lstrip('.')}"

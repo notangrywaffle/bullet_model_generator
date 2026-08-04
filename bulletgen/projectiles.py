@@ -27,7 +27,7 @@ import math
 from typing import List, Optional
 
 from .profile import DETAIL_BASE, DETAIL_HIGH, Profile, ProfilePoint
-from .specs.loader import CartridgeSpec, ProjectileType, SpecError
+from .specs.loader import NOSE_HOLLOW, CartridgeSpec, ProjectileType, SpecError
 
 #: Points used to tessellate the ogive curve at lod0. The low-poly filter drops
 #: all but the endpoints and a couple of structural ones.
@@ -107,7 +107,17 @@ def build_projectile_profile(spec: CartridgeSpec, ptype: ProjectileType) -> Prof
     length = spec.value("projectile_length")
     # Defaults to the exposed length, so the ogive starts at the case mouth.
     nose_length = spec.nose_length
-    meplat_r = spec.get("projectile_meplat_diameter", 0.0) / 2.0
+
+    if ptype.nose == NOSE_HOLLOW:
+        # A hollow point's ogive terminates at the OUTER edge of the opening,
+        # not at a small meplat: looking into the nose you see a ring of jacket
+        # with a hole in it. Terminating at the FMJ meplat instead makes the
+        # cavity wider than the nose it opens into, which folds the profile back
+        # through itself and leaves the ring facing into the bullet.
+        cavity_mouth_r = _cavity_mouth_radius(spec, ptype)
+        meplat_r = cavity_mouth_r + _jacket_rim(base_r)
+    else:
+        meplat_r = spec.get("projectile_meplat_diameter", 0.0) / 2.0
 
     if nose_length >= length:
         raise SpecError(
@@ -128,7 +138,7 @@ def build_projectile_profile(spec: CartridgeSpec, ptype: ProjectileType) -> Prof
     tip_z = points[-1].z
     tip_r = points[-1].r
 
-    if ptype.nose == "hollow":
+    if ptype.nose == NOSE_HOLLOW:
         points.extend(_hollow_cavity(spec, ptype, base_r, nose_length, tip_r, tip_z))
     else:
         # Across the meplat to the axis, then straight down it to the base. The
@@ -142,6 +152,19 @@ def build_projectile_profile(spec: CartridgeSpec, ptype: ProjectileType) -> Prof
     return profile
 
 
+def _cavity_mouth_radius(spec: CartridgeSpec, ptype: ProjectileType) -> float:
+    return spec.value("bullet_diameter") * ptype.cavity_mouth_fraction / 2.0
+
+
+def _jacket_rim(base_r: float) -> float:
+    """Width of jacket left standing around the cavity mouth.
+
+    Thin, as it is on a real hollow point, but never zero -- a cavity opening
+    flush with the ogive would leave a knife edge that reads as an artefact.
+    """
+    return max(0.15, base_r * 0.08)
+
+
 def _hollow_cavity(
     spec: CartridgeSpec,
     ptype: ProjectileType,
@@ -150,23 +173,29 @@ def _hollow_cavity(
     tip_r: float,
     tip_z: float,
 ) -> List[ProfilePoint]:
-    """The nose cavity of a hollow point -- still a surface of revolution."""
+    """The nose cavity of a hollow point -- still a surface of revolution.
+
+    Entered from the outer edge of the nose opening, so the traversal continues
+    to run with metal on the left: inward across the jacket rim, down the cavity
+    wall, across the floor to the axis.
+    """
     depth = nose_length * ptype.cavity_depth_fraction
-    mouth_r = spec.value("bullet_diameter") * ptype.cavity_mouth_fraction / 2.0
-    if mouth_r <= tip_r:
+    mouth_r = _cavity_mouth_radius(spec, ptype)
+    if mouth_r >= tip_r:
         raise SpecError(
-            f"{spec.slug}: hollow point cavity mouth ({mouth_r * 2:.2f}mm) is no "
-            f"wider than the meplat ({tip_r * 2:.2f}mm)"
+            f"{spec.slug}: hollow point cavity mouth ({mouth_r * 2:.2f}mm) is not "
+            f"inside the nose opening ({tip_r * 2:.2f}mm); the profile would fold "
+            f"back through itself"
         )
     floor_z = tip_z - depth
     if floor_z <= 0:
         raise SpecError(f"{spec.slug}: hollow point cavity is deeper than the bullet")
 
-    # Out across the meplat to the cavity mouth, down the cavity wall which
-    # tapers slightly inward, across the floor to the axis, then down.
     return [
-        ProfilePoint(mouth_r, tip_z, fillet=0.10),
-        ProfilePoint(mouth_r * 0.55, floor_z, fillet=0.15),
+        # Inward across the jacket rim, then down the cavity wall, which tapers
+        # slightly so the cavity is wider at the mouth than at the floor.
+        ProfilePoint(mouth_r, tip_z, fillet=0.08),
+        ProfilePoint(mouth_r * 0.55, floor_z, fillet=0.12),
         ProfilePoint(0.0, floor_z),
         ProfilePoint(0.0, 0.0),
     ]

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-The geometry pipeline is implemented and passing: cases, primers, projectiles and assembled rounds at two LODs, exported as OBJ + MTL. Textures are not — no headstamp maps, no stamp designer, no gallery. Fired cases are specified but not generated.
+Geometry and headstamps are both implemented: cases, primers, projectiles and assembled rounds at two LODs, plus headstamp height and normal maps, plus a live customisation tool. Fired cases are specified but not generated.
 
 Blender is not installed on this machine, so nothing here has been visually confirmed. Correctness is asserted headlessly instead; see **Verification** below.
 
@@ -13,14 +13,17 @@ Blender is not installed on this machine, so nothing here has been visually conf
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
-.venv/bin/python -m bulletgen                    # regenerate everything in manifest.toml
-.venv/bin/python -m bulletgen --list             # known cartridges, types, primers
+.venv/bin/python -m bulletgen                    # build the delivery set from manifest.toml
+.venv/bin/python -m bulletgen preview            # build preview assets and open the designer
+.venv/bin/python -m bulletgen list               # cartridges, types, styles, finishes, variants
 .venv/bin/python -m bulletgen --cartridge 9x19 --lod 1   # narrow while iterating
 .venv/bin/python -m pytest -q                    # full suite
 .venv/bin/python -m pytest tests/test_geometry.py -k watertight   # one check
 ```
 
-`tomli` is the only runtime dependency, needed on Python < 3.11 where `tomllib` is not stdlib. The system Python here is 3.9.6.
+No subcommand means `generate`, so the one-click case stays one word.
+
+Dependencies: `tomli` on Python < 3.11 (`tomllib` is stdlib above that), plus Pillow and numpy for headstamp rasterisation and the Sobel that derives the normal map. The system Python here is 3.9.6. `node` is optional and used only by the cross-language parity test.
 
 ## Verification
 
@@ -58,20 +61,19 @@ Export format is OBJ, with an accompanying MTL and a small number of texture map
 ## Naming scheme
 
 ```
-<cartridge>_<part>[_<projectile-type>]_<lod>[_fired].<ext>
+<cartridge>_<part>[_<projectile-type>][_<variant>]_<lod>[_fired].<ext>
 
-9x19_case_lod0.obj
-9x19_case_lod0_fired.obj
-9x19_case_lod1.obj
-9x19_projectile_fmj_lod0.obj
-9x19_projectile_jhp_lod0.obj
-9x19_round_fmj_lod0.obj
-9x19_headstamp_lc-12.png
-30-06_case_lod0.obj
-primer_small_lod0.obj
+9x19_case_federal_lod0.obj          delivery set: variant is a manufacturer
+9x19_case_chamfered_lod0.obj        preview set:  variant is a groove style
+9x19_round_fmj_federal_lod0.obj
+9x19_projectile_fmj_lod0.obj        no case geometry, so no variant
+9x19_headstamp_federal.png          height map, the canonical one
+9x19_headstamp_federal_normal.png   derived
+primer_small_lod0.obj               shared across cartridges
+30-06_case_lod0_fired.obj
 ```
 
-Part values are `case`, `projectile`, `primer` and `round`. `bulletgen/naming.py` is the single source of truth and is deliberately pure — explicit fields in, string out, no filesystem access — because the stamp designer will have to reproduce it in JavaScript.
+Part values are `case`, `projectile`, `primer` and `round`. `bulletgen/naming.py` is the single source of truth and is deliberately pure — explicit fields in, string out, no filesystem access — because the designer reproduces it in JavaScript.
 
 **Primers are the one exception to cartridge-first naming.** Primer dimensions are standardised (small is .175″, large is .210″ across all centrefire cartridges), so a primer model is keyed by size and shared by every cartridge that takes it. The first field is the part rather than a cartridge slug, and there are two primer models rather than one per calibre. Pistol and rifle primers of a given size differ by well under 0.2 mm, which is invisible at this scale. `fired` will apply to primers as well as cases once spent variants land — a struck primer is dented. Rimfire cartridges have no primer at all, so a spec may legitimately declare `primer = "none"`.
 
@@ -87,8 +89,9 @@ Rules, each of which exists for a reason:
 Field presence is determined by the part, so the varying field count is unambiguous:
 
 - `projectile-type` appears on `projectile` and `round`, never on `case` — the case is identical whatever is loaded into it.
-- `fired` appears only on `case`. A fired round does not exist as an object: firing is what separates the two.
-- The headstamp map carries a stamp variant but **no LOD** — one map serves both poly levels, which is a consequence of doing the stamp as a texture. Do not generate per-LOD duplicates.
+- `variant` appears on `case` and `round`, the two parts that carry case geometry. Never on `projectile` or `primer`, which are shared across variants — that sharing is the point, since it avoids duplicating identical meshes.
+- `fired` appears only on `case` and `primer`. A fired round does not exist as an object: firing is what separates the two.
+- The headstamp map carries a variant but **no LOD** — one map serves both poly levels, which is a consequence of doing the stamp as a texture. Do not generate per-LOD duplicates. The height map takes the bare name because it is canonical; the derived normal is suffixed `_normal`.
 
 The field is `headstamp`, not `head`. In cartridge terms the *head* is the base of the case, but "head" colloquially suggests the pointy end, and the pointy end is the projectile — which has its own type axis. Keeping the full word removes the ambiguity.
 
@@ -115,6 +118,15 @@ Vertex colours are still the right tool for one thing: **soot discolouration on 
 
 Note that the OBJ vertex-colour extension (`v x y z r g b`) is non-standard, unlike the MTL texture references used elsewhere. Verify it survives import into the Blender version actually in use before relying on it for soot; a per-material split into clean and sooted regions is the fallback if it does not.
 
+## Two asset sets
+
+Keeping these apart is what lets one filename field mean two things without ambiguity — the directory says which.
+
+- **Delivery** (`exported_models/`) — keyed by **variant** (a manufacturer), fully resolved: one groove style, one finish, one headstamp, with the maps rendered and wired into the MTL. This is what goes into the game.
+- **Preview** (`exported_models/preview/`) — keyed by **groove style**, neutral materials, no baked textures. The designer applies stamp, normal map and finish live, so only geometry needs prebuilding. Without that split the preview set would multiply by every knob rather than the one that changes geometry.
+
+A **variant** binds what a real manufacturer decides: groove style, finish and headstamp together. They live in `manifest.toml` rather than `bulletgen/specs/`, because they are project configuration — which ammunition this game wants — not reference data about how cartridges are dimensioned.
+
 ## Interfaces
 
 This is a batch asset pipeline, not an interactive tool. The realistic usage pattern is one burst to generate everything the game needs, then occasional additions when a new calibre or manufacturer is wanted. Nobody sits in it. Two surfaces, and only two:
@@ -123,16 +135,18 @@ This is a batch asset pipeline, not an interactive tool. The realistic usage pat
 
 Explicitly rejected: a TUI (a slower CLI for a small enumerable parameter space, and unscriptable), and a web front end for model browsing (Blender is already open and is a better 3D viewer than anything built here). Regeneration should be fast and idempotent, because the real loop is tweak → regenerate → alt-tab → reimport.
 
-**A static stamp designer page.** This is the one part that genuinely wants a GUI: arcing text around a circle, placing the calibre, manufacturer, NATO cross and date. You cannot tell from a TOML file whether the spacing on the arc looks right, and Blender is not a headstamp editor. Requirements:
+**The customisation designer.** `bulletgen preview` builds the preview set, serves `tools/designer/`, and opens it. Typing a brand name redraws the stamp on the model immediately; changing the groove style swaps which prebuilt OBJ is fetched; changing the finish is only a material colour write.
 
-- **Static page, no server, no build step.** Canvas or SVG render, local file or GitHub Pages.
-- **Selects the ammunition the stamp is for**, so the output is bound to a cartridge.
-- **Exports the height map already named to the pipeline's convention**, so it drops straight into the output folder alongside the model with no renaming.
-- **Also exports the stamp definition as JSON** for the manifest.
+This narrows an earlier decision rather than reversing it wholesale. A web front end is still the wrong way to *browse* finished models — Blender is already open and is a better viewer. It is the right way to *edit*, because you cannot judge headstamp arc spacing or whether a chamfer reads at all without seeing it change as you type.
 
-That last pair matters. The designer renders in canvas and the pipeline renders in Pillow, so two renderers can drift. Resolve it by rule: **the Python pipeline is the source of truth.** The downloaded PNG is a convenience that lets a stamp be added without a regeneration run; if the pipeline is ever rerun it re-renders from the JSON definition and overwrites. Keep the two renderers' layout maths in sync deliberately, and treat a visible difference between them as a bug in the designer.
+Mechanics worth knowing:
 
-A gallery page of all generated stamps is worth having — the stamps are the fiddly visual part and they are 2D, so bad text layout is caught in one glance without importing anything. A 3D model browser is not.
+- **A server is needed**, because `fetch()` from `file://` is blocked. The "no server" goal softens to "no backend logic", with one exception: a localhost POST that appends a variant to the manifest and renders its maps. That write-back is why it is a `bulletgen` subcommand rather than a bare `http.server`. It appends rather than rewrites, so the manifest keeps its hand-authored comments and its diffs stay readable.
+- **three.js is vendored** under `tools/designer/vendor/`, resolved through an import map. No build step, no CDN.
+- **The stamp is a `CanvasTexture`**, redrawn per keystroke; the normal map is a second canvas running the same Sobel as the Python side, so the preview shows real embossing rather than a flat decal.
+- **Material colours are served from the palette** via `/api/catalogue` rather than duplicated in JS.
+
+**The drift risk is real and now tested.** `tools/designer/stamp.js` and `bulletgen/stamp.py` are two implementations of one layout, and the user designs against the JS one. Pillow and canvas will always rasterise text slightly differently — that is survivable. Disagreeing about *where* things go is not. So the placement arithmetic is extracted on both sides (`layout_of` / `layoutOf`) and diffed directly in `tests/test_stamp_parity.py`, which runs the JS under node. Python remains authoritative; a visible difference is a bug in the designer.
 
 ## Domain model
 

@@ -10,6 +10,10 @@ requires-python = ">=3.9"
 dependencies = [
     # tomllib is stdlib from 3.11; tomli is the backport for 3.9/3.10.
     "tomli>=2.0; python_version < '3.11'",
+    # Headstamp rendering: font rasterisation, and the Sobel that derives the
+    # normal map from the height.
+    "pillow>=10.1",
+    "numpy>=1.24",
 ]
 
 [project.optional-dependencies]
