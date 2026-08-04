@@ -1,0 +1,200 @@
+"""The output filename scheme — the single source of truth.
+
+    <cartridge>_<part>[_<projectile-type>]_<lod>[_fired].<ext>
+
+    9x19_case_lod0.obj
+    9x19_case_lod0_fired.obj
+    9x19_projectile_fmj_lod0.obj
+    9x19_round_fmj_lod0.obj
+    9x19_headstamp_lc-12.png
+    primer_small_lod0.obj
+
+The stamp designer page will eventually have to reproduce these names in
+JavaScript, so this module is deliberately pure: explicit fields in, string out,
+no filesystem access and no reliance on anything else in the package. Keep it
+that way, and mirror it rather than reimplementing it.
+
+Two rules that are easy to get wrong and are enforced here:
+
+* Slugs are never derived from display names. `.30-06 Springfield` has to become
+  `30-06` by a decision recorded in the spec table, not by an algorithm that
+  Python and JavaScript would each guess differently. `validate_slug` only
+  checks that a stored slug is filename-safe; it deliberately cannot construct
+  one.
+* Which fields appear is determined by the part, so the varying field count
+  stays unambiguous. `projectile_type` appears on projectiles and rounds only;
+  `fired` on cases and primers only.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+PART_CASE = "case"
+PART_PROJECTILE = "projectile"
+PART_PRIMER = "primer"
+PART_ROUND = "round"
+
+PARTS = (PART_CASE, PART_PROJECTILE, PART_PRIMER, PART_ROUND)
+
+#: Parts that take a projectile type. A case is identical whatever is loaded
+#: into it, so it never carries one.
+PARTS_WITH_PROJECTILE_TYPE = (PART_PROJECTILE, PART_ROUND)
+
+#: Parts that can be spent. A fired *round* does not exist as an object --
+#: firing is precisely what separates the case from the projectile.
+PARTS_WITH_FIRED_STATE = (PART_CASE, PART_PRIMER)
+
+LOD_HIGH = 0
+LOD_LOW = 1
+LODS = (LOD_HIGH, LOD_LOW)
+
+FIRED_SUFFIX = "fired"
+HEADSTAMP_PART = "headstamp"
+
+# Lowercase alphanumerics, hyphen-separated. Permits `9x19`, `30-06`, `fmj`,
+# `lc-12`; rejects uppercase (macOS is case-insensitive, Linux is not), spaces,
+# underscores (the field separator) and a leading dot (which would hide the
+# file on Unix).
+_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+class NamingError(ValueError):
+    """A model name could not be built or parsed."""
+
+
+def validate_slug(slug: str, *, field: str = "slug") -> str:
+    """Check a stored slug is filename-safe. Returns it unchanged.
+
+    This intentionally does not sanitise. A slug that fails here is a bug in the
+    spec table that should be fixed there, so that Python and JavaScript both
+    read the same literal value.
+    """
+    if not isinstance(slug, str) or not _SLUG_RE.match(slug):
+        raise NamingError(
+            f"{field} {slug!r} is not filename-safe: expected lowercase "
+            f"alphanumerics separated by hyphens, e.g. '9x19' or '30-06'"
+        )
+    return slug
+
+
+@dataclass(frozen=True)
+class ModelName:
+    """The identity of one exported model, independent of file format."""
+
+    part: str
+    lod: int
+    #: Cartridge slug for cartridge-specific parts. `None` for primers.
+    cartridge: Optional[str] = None
+    #: Primer size slug (`small`/`large`). Only set on primers.
+    primer_size: Optional[str] = None
+    projectile_type: Optional[str] = None
+    fired: bool = False
+
+    def __post_init__(self) -> None:
+        if self.part not in PARTS:
+            raise NamingError(f"unknown part {self.part!r}, expected one of {PARTS}")
+        if self.lod not in LODS:
+            raise NamingError(f"unknown lod {self.lod!r}, expected one of {LODS}")
+
+        # Primers are standardised across cartridges, so they are keyed by size
+        # rather than by calibre and there is only ever one model per size.
+        if self.part == PART_PRIMER:
+            if self.cartridge is not None:
+                raise NamingError(
+                    "primers are shared across cartridges and must not carry a "
+                    "cartridge slug"
+                )
+            if self.primer_size is None:
+                raise NamingError("primers require a primer_size")
+            validate_slug(self.primer_size, field="primer_size")
+        else:
+            if self.primer_size is not None:
+                raise NamingError(f"{self.part} must not carry a primer_size")
+            if self.cartridge is None:
+                raise NamingError(f"{self.part} requires a cartridge slug")
+            validate_slug(self.cartridge, field="cartridge")
+
+        needs_type = self.part in PARTS_WITH_PROJECTILE_TYPE
+        if needs_type and self.projectile_type is None:
+            raise NamingError(f"{self.part} requires a projectile_type")
+        if not needs_type and self.projectile_type is not None:
+            raise NamingError(f"{self.part} must not carry a projectile_type")
+        if self.projectile_type is not None:
+            validate_slug(self.projectile_type, field="projectile_type")
+
+        if self.fired and self.part not in PARTS_WITH_FIRED_STATE:
+            raise NamingError(
+                f"{self.part} has no fired state; only {PARTS_WITH_FIRED_STATE} do"
+            )
+
+    @property
+    def stem(self) -> str:
+        """The filename without extension."""
+        if self.part == PART_PRIMER:
+            fields = [PART_PRIMER, self.primer_size]
+        else:
+            fields = [self.cartridge, self.part]
+            if self.projectile_type is not None:
+                fields.append(self.projectile_type)
+        fields.append(f"lod{self.lod}")
+        if self.fired:
+            fields.append(FIRED_SUFFIX)
+        return "_".join(fields)
+
+    def filename(self, ext: str = "obj") -> str:
+        return f"{self.stem}.{ext.lstrip('.')}"
+
+    @classmethod
+    def parse(cls, name: str) -> "ModelName":
+        """Inverse of `stem`. Accepts a bare stem or a filename with extension."""
+        basename = name.rsplit("/", 1)[-1]
+        stem = basename.rsplit(".", 1)[0] if "." in basename else basename
+        fields = stem.split("_")
+
+        fired = False
+        if fields and fields[-1] == FIRED_SUFFIX:
+            fired = True
+            fields = fields[:-1]
+
+        if not fields or not fields[-1].startswith("lod"):
+            raise NamingError(f"{name!r} has no lod field")
+        try:
+            lod = int(fields[-1][3:])
+        except ValueError as exc:
+            raise NamingError(f"{name!r} has a malformed lod field") from exc
+        fields = fields[:-1]
+
+        if fields and fields[0] == PART_PRIMER:
+            if len(fields) != 2:
+                raise NamingError(f"{name!r} is not a valid primer name")
+            return cls(part=PART_PRIMER, primer_size=fields[1], lod=lod, fired=fired)
+
+        if len(fields) < 2:
+            raise NamingError(f"{name!r} is missing a cartridge or part field")
+        cartridge, part = fields[0], fields[1]
+        projectile_type = fields[2] if len(fields) > 2 else None
+        if len(fields) > 3:
+            raise NamingError(f"{name!r} has more fields than the scheme allows")
+
+        return cls(
+            part=part,
+            cartridge=cartridge,
+            projectile_type=projectile_type,
+            lod=lod,
+            fired=fired,
+        )
+
+
+def headstamp_filename(cartridge: str, stamp: str, ext: str = "png") -> str:
+    """Name a headstamp height map.
+
+    Deliberately not a `ModelName`: a headstamp carries a stamp variant but no
+    LOD, because one map serves both poly levels. Do not generate per-LOD
+    duplicates.
+    """
+    validate_slug(cartridge, field="cartridge")
+    validate_slug(stamp, field="stamp")
+    return f"{cartridge}_{HEADSTAMP_PART}_{stamp}.{ext.lstrip('.')}"

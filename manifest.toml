@@ -1,0 +1,21 @@
+# What to generate. This file is the deliverable's definition -- the set of
+# models the game needs -- so it belongs in version control next to the code.
+# Adding a calibre or a projectile type should be a three-line diff here, not a
+# command someone remembers to run.
+#
+# `bulletgen` with no arguments regenerates everything listed below.
+
+lods = [0, 1]
+
+# Not every projectile type exists for every cartridge, so these are listed
+# explicitly rather than taken as a cross product. There is no armour-piercing
+# .38 Special and no wadcutter 5.56.
+
+[cartridges.9x19]
+projectiles = ["fmj", "jhp"]
+
+[cartridges.5-56x45]
+projectiles = ["fmj", "ap"]
+
+[cartridges.38-special]
+projectiles = ["fmj", "jhp", "sp"]

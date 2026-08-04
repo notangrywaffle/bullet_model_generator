@@ -1,0 +1,44 @@
+# Primer dimensions. All values in MILLIMETRES.
+#
+# Primers are standardised across cartridges, so a primer model is keyed by SIZE
+# rather than by calibre and is shared by every cartridge that takes it. This is
+# why primer filenames are `primer_small_lod0.obj` with no cartridge field --
+# see the naming scheme in CLAUDE.md.
+#
+# Small pistol and small rifle share a diameter (.175 in); large pistol and
+# large rifle share theirs (.210 in). They differ only in cup thickness and
+# pocket depth, by well under 0.2 mm, which is not visible at this scale. Two
+# models therefore cover all four nominal types.
+#
+# Rimfire cartridges (.22 LR) have no primer at all -- the compound is in the
+# rim -- so a cartridge may legitimately declare `primer = "none"`.
+
+[primers.small]
+slug = "small"
+name = "Small pistol / small rifle"
+
+[primers.small.published]
+source = "SAAMI primer and primer pocket dimensions"
+diameter = 4.45               # .175 in
+pocket_depth = 3.05           # .118-.122 in; .120 in taken as nominal
+
+[primers.small.modelled]
+cup_height = 2.95             # seats a few thousandths below flush
+cup_wall = 0.30
+face_dish = 0.06              # unfired primer faces are near-flat, faintly dished
+seat_recess = 0.05            # how far below the case head the face sits
+
+[primers.large]
+slug = "large"
+name = "Large pistol / large rifle"
+
+[primers.large.published]
+source = "SAAMI primer and primer pocket dimensions"
+diameter = 5.33               # .210 in
+pocket_depth = 3.30           # large rifle .128-.132 in; large pistol is shallower
+
+[primers.large.modelled]
+cup_height = 3.20
+cup_wall = 0.30
+face_dish = 0.07
+seat_recess = 0.05
