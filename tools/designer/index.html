@@ -165,9 +165,13 @@
     <label>Name <input type="text" id="variant-name" placeholder="Federal" autocomplete="off"></label>
     <div class="check"><input type="checkbox" id="scope-all" checked><span>All cartridges</span></div>
     <button id="save">Save to manifest</button>
+    <button class="ghost" id="download">Download this cartridge</button>
     <p class="hint">
-      Writes the variant into manifest.toml and renders its headstamp maps.
-      Run <code>bulletgen</code> afterwards to build its models.
+      <strong>Save</strong> writes the variant into manifest.toml and renders its
+      headstamp maps; run <code>bulletgen</code> afterwards to build its models.
+      <strong>Download</strong> zips everything for the selected cartridge in the
+      current design — both LODs of case, projectiles and rounds, the primer, and
+      both headstamp maps — without needing to save first.
     </p>
   </fieldset>
 </aside>

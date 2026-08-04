@@ -33,10 +33,20 @@ function primerFraction() {
   return cartridge ? cartridge.primerFraction : 0;
 }
 
+// Mirror of variants.stamp_for(): a blank calibre means "stamp the cartridge's
+// own designation", which saves repeating it for every calibre a manufacturer
+// loads. The preview has to apply the same fallback or it shows an empty
+// bottom arc while the generated asset would carry text.
+function effectiveStamp() {
+  if (state.stamp.calibre) return state.stamp;
+  const cartridge = cartridgeOf(state.cartridge);
+  return { ...state.stamp, calibre: cartridge ? cartridge.name.toUpperCase() : '' };
+}
+
 // Redraw the stamp and push it to the GPU. Called on every keystroke, which is
 // the whole point of the tool -- you cannot judge arc spacing from a TOML file.
 function redrawStamp() {
-  const layout = renderHeight(height, state.stamp, primerFraction());
+  const layout = renderHeight(height, effectiveStamp(), primerFraction());
   renderNormal(height, normal, 2.5);
   viewer.refreshStamp();
   drawGuides(layout);
@@ -177,6 +187,7 @@ function bind() {
 
   $('head-on').addEventListener('click', () => viewer.lookAtHead());
   $('save').addEventListener('click', save);
+  $('download').addEventListener('click', download);
 
   $('load-variant').addEventListener('change', (e) => {
     const variant = catalogue.variants.find((v) => v.slug === e.target.value);
@@ -209,15 +220,11 @@ function syncControls() {
   }
 }
 
-async function save() {
-  const slug = $('slug').value.trim();
-  if (!slug) {
-    setStatus('give the variant a slug first, e.g. "federal"', true);
-    return;
-  }
-  const payload = {
-    slug,
-    name: $('variant-name').value.trim() || slug,
+function payloadOf() {
+  return {
+    cartridge: state.cartridge,
+    slug: $('slug').value.trim(),
+    name: $('variant-name').value.trim() || $('slug').value.trim(),
     groove_style: state.grooveStyle,
     finish: state.finish,
     cartridges: $('scope-all').checked ? [] : [state.cartridge],
@@ -231,12 +238,57 @@ async function save() {
       depth: state.stamp.depth,
     },
   };
+}
 
+// Everything for the selected cartridge in the current design: both LODs of
+// case, projectiles and rounds, the shared primer, and both headstamp maps.
+// Built server-side on demand rather than pulled from the preview set, so the
+// zip matches what is on screen even if the variant has not been saved.
+async function download() {
+  const button = $('download');
+  button.disabled = true;
+  setStatus('building…');
+  try {
+    const response = await fetch('/api/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadOf()),
+    });
+    if (!response.ok) {
+      const { error } = await response.json();
+      setStatus(error || 'build failed', true);
+      return;
+    }
+    const blob = await response.blob();
+    const name =
+      (response.headers.get('Content-Disposition') || '').match(/filename="(.+?)"/)?.[1] ||
+      `${state.cartridge}.zip`;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus(`${name} — ${(blob.size / 1024).toFixed(0)} KB`);
+  } catch (err) {
+    setStatus(String(err), true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function save() {
+  const slug = $('slug').value.trim();
+  if (!slug) {
+    setStatus('give the variant a slug first, e.g. "federal"', true);
+    return;
+  }
   setStatus('saving…');
   const response = await fetch('/api/variant', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(payloadOf()),
   });
   const result = await response.json();
   if (!response.ok || result.error) {

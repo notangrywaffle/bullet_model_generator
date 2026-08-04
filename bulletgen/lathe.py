@@ -62,6 +62,21 @@ def _edge_normals(points) -> List[Tuple[float, float]]:
     return out
 
 
+def _cap_flip(edge_normal: Tuple[float, float]) -> float:
+    """Which way a polar cap's U axis has to run, from the way the cap faces.
+
+    A texture is read from *outside* the surface. A cap facing +Z is viewed from
+    +Z, where model +X appears to the right, so U can follow +X. The case head
+    faces -Z and is viewed from -Z, where +X appears to the *left* -- follow +X
+    there and the headstamp comes out mirrored.
+
+    Deriving the sign from the face normal rather than hardcoding it means a cap
+    at the other end of a model, such as a flat-nosed projectile, unwraps
+    correctly without a second special case.
+    """
+    return -1.0 if edge_normal[1] < 0 else 1.0
+
+
 def _arc_lengths(points) -> List[float]:
     """Cumulative arc length at each point, plus the total, for the V coordinate."""
     n = len(points)
@@ -133,12 +148,26 @@ def revolve(
             ):
                 row_for[(i, edge)] = len(rows)
                 rows.append(
-                    {"r": point.r, "z": point.z, "n": normal, "v": v, "uv": uv_mode}
+                    {
+                        "r": point.r,
+                        "z": point.z,
+                        "n": normal,
+                        "v": v,
+                        "uv": uv_mode,
+                        "flip": _cap_flip(edge_normals[edge]),
+                    }
                 )
         else:
             row_for[(i, prev_edge)] = row_for[(i, this_edge)] = len(rows)
             rows.append(
-                {"r": point.r, "z": point.z, "n": averaged, "v": v, "uv": this_uv}
+                {
+                    "r": point.r,
+                    "z": point.z,
+                    "n": averaged,
+                    "v": v,
+                    "uv": this_uv,
+                    "flip": _cap_flip(edge_normals[this_edge]),
+                }
             )
 
     # Emit vertices: segments + 1 columns, the last duplicating the first so the
@@ -157,7 +186,12 @@ def revolve(
                 # Disc mapped into the unit square, so the whole texture is
                 # available to the headstamp rather than a sliver of it.
                 frac = (row["r"] / cap_reference) if cap_reference > 0 else 0.0
-                uvs.append((0.5 + frac * cos_t * 0.5, 0.5 + frac * sin_t * 0.5))
+                uvs.append(
+                    (
+                        0.5 + row["flip"] * frac * cos_t * 0.5,
+                        0.5 + frac * sin_t * 0.5,
+                    )
+                )
             else:
                 uvs.append((s / segments, row["v"]))
             if row["r"] < POLE_EPSILON and abs(nr) > 1e-9:

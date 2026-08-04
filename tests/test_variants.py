@@ -244,3 +244,77 @@ def test_catalogue_gives_the_designer_what_its_controls_need():
     assert data["finishes"]["brass"]["case-body"].startswith("#")
     assert data["finishes"]["nickel"] != data["finishes"]["brass"]
     assert json.dumps(data)  # must survive serialisation
+
+
+# -- download -------------------------------------------------------------
+
+
+def _unzip(body):
+    import io
+    import zipfile
+
+    return zipfile.ZipFile(io.BytesIO(body))
+
+
+def test_download_packs_everything_for_one_cartridge():
+    from bulletgen.server import _download
+
+    name, body = _download(
+        {
+            "cartridge": "9x19",
+            "slug": "testco",
+            "name": "Test Co",
+            "groove_style": "chamfered",
+            "finish": "nickel",
+            "stamp": {"manufacturer": "TEST CO"},
+        }
+    )
+    assert name == "9x19_testco.zip"
+    entries = set(_unzip(body).namelist())
+
+    for expected in (
+        "9x19_case_testco_lod0.obj",
+        "9x19_case_testco_lod1.obj",
+        "9x19_round_fmj_testco_lod0.obj",
+        "9x19_projectile_fmj_lod0.obj",
+        "primer_small_lod0.obj",
+        "9x19_headstamp_testco.png",
+        "9x19_headstamp_testco_normal.png",
+        "README.txt",
+    ):
+        assert expected in entries, f"{expected} missing from the zip"
+
+    # Only the selected cartridge.
+    assert not any(e.startswith("5-56") or e.startswith("38-") for e in entries)
+    # Every OBJ has its MTL beside it, or it imports grey.
+    for entry in entries:
+        if entry.endswith(".obj"):
+            assert entry[:-4] + ".mtl" in entries
+
+
+def test_download_works_without_saving_first():
+    # The zip should match what is on screen, including an unnamed design.
+    from bulletgen.server import _download
+
+    name, body = _download(
+        {"cartridge": "9x19", "groove_style": "square", "stamp": {"manufacturer": "X"}}
+    )
+    assert name == "9x19_custom.zip"
+    assert "9x19_case_custom_lod0.obj" in set(_unzip(body).namelist())
+
+
+def test_download_readme_records_the_scale_convention():
+    # The zip lands in Blender, where getting the scale wrong is silent.
+    from bulletgen.server import _download
+
+    _, body = _download({"cartridge": "9x19", "groove_style": "radiused", "stamp": {}})
+    readme = _unzip(body).read("README.txt").decode()
+    assert "1 Blender unit = 1 metre" in readme
+    assert "+Z" in readme
+
+
+def test_download_rejects_an_unknown_cartridge():
+    from bulletgen.server import _download
+
+    with pytest.raises(SpecError, match="unknown cartridge"):
+        _download({"cartridge": "9x18", "groove_style": "radiused", "stamp": {}})

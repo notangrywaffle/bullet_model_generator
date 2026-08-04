@@ -73,6 +73,78 @@ def test_head_unwrap_is_polar_and_centred(slug):
             assert uv_r == pytest.approx(0.5 * model_r / rim_r, abs=0.01)
 
 
+def _signed_area(a, b, c):
+    return 0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]))
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+@pytest.mark.parametrize("lod", [0, 1])
+def test_head_texture_is_not_mirrored(slug, lod):
+    """The headstamp must read the right way round when you look at the head.
+
+    A texture is read from outside the surface. The case head faces -Z, so it is
+    viewed from -Z, where model +X appears to the *left* -- mapping U along +X
+    there produces a mirrored stamp, which is exactly what happened first time.
+
+    Checked as handedness rather than by reading pixels: for each head triangle,
+    project it onto its own plane in a basis that is right-handed with respect
+    to its outward normal, and require the UV winding to have the same sign. If
+    the two disagree the map is flipped.
+    """
+    mesh = _case(slug, lod)
+    checked = 0
+
+    for face in mesh.faces:
+        if face.material != CASE_HEAD:
+            continue
+        for i in range(1, len(face.indices) - 1):
+            tri = (face.indices[0], face.indices[i], face.indices[i + 1])
+            p = [mesh.vertices[j] for j in tri]
+            uv = [mesh.uvs[j] for j in tri]
+
+            e1 = [p[1][k] - p[0][k] for k in range(3)]
+            e2 = [p[2][k] - p[0][k] for k in range(3)]
+            # Winding is outward, so this is the outward normal.
+            n = (
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            )
+            n_len = math.sqrt(sum(c * c for c in n))
+            if n_len < 1e-12:
+                continue
+
+            t_len = math.sqrt(sum(c * c for c in e1))
+            t = [c / t_len for c in e1]
+            nn = [c / n_len for c in n]
+            # b = n x t completes a right-handed frame with t x b = n.
+            b = (
+                nn[1] * t[2] - nn[2] * t[1],
+                nn[2] * t[0] - nn[0] * t[2],
+                nn[0] * t[1] - nn[1] * t[0],
+            )
+
+            def project(point):
+                d = [point[k] - p[0][k] for k in range(3)]
+                return (
+                    sum(d[k] * t[k] for k in range(3)),
+                    sum(d[k] * b[k] for k in range(3)),
+                )
+
+            surface_area = _signed_area(*[project(q) for q in p])
+            uv_area = _signed_area(*uv)
+            if abs(uv_area) < 1e-12 or abs(surface_area) < 1e-12:
+                continue
+
+            assert (uv_area > 0) == (surface_area > 0), (
+                f"{slug} lod{lod}: head UVs are mirrored -- the headstamp would "
+                f"read backwards on the model"
+            )
+            checked += 1
+
+    assert checked > 0, "no head triangles were checked"
+
+
 @pytest.mark.parametrize("slug", SLUGS)
 def test_body_keeps_its_cylindrical_unwrap(slug):
     # u wraps the circumference exactly once and v runs the profile.

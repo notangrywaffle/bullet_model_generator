@@ -253,3 +253,45 @@ def test_projectile_regions_are_tagged(slug):
     ap = build_projectile(spec, TYPES["ap"], 0).meshes[0]
     assert "tip-black" in ap.materials, "armour piercing carries a black tip"
     assert "steel" in ap.materials
+
+
+# -- profile soundness ----------------------------------------------------
+
+
+def _all_profiles():
+    from bulletgen.cases import GROOVE_STYLES, build_case_profile
+    from bulletgen.primers import build_primer_profile
+    from bulletgen.projectiles import build_projectile_profile
+
+    for slug, spec in CARTRIDGES.items():
+        primer = _primer_for(slug)
+        for style in sorted(GROOVE_STYLES):
+            yield f"{slug}/case/{style}", build_case_profile(spec, primer, style)
+        for ptype in TYPES.values():
+            yield (
+                f"{slug}/projectile/{ptype.slug}",
+                build_projectile_profile(spec, ptype),
+            )
+    for primer in PRIMERS.values():
+        yield f"primer/{primer.slug}", build_primer_profile(primer)
+
+
+PROFILES = list(_all_profiles())
+
+
+@pytest.mark.parametrize("label,profile", PROFILES, ids=[p[0] for p in PROFILES])
+def test_profiles_do_not_fold_through_themselves(label, profile):
+    """A folded profile still lathes and still comes out watertight.
+
+    What it does not do is face the right way: the folded stretch generates
+    faces pointing into the solid, which reads as inverted normals. A hollow
+    point whose cavity was wider than the nose opening shipped exactly that,
+    and nothing else in the suite noticed.
+    """
+    from bulletgen.profile import self_intersections
+
+    crossings = self_intersections(profile)
+    assert not crossings, (
+        f"{label}: profile segments {crossings} cross, so some faces will point "
+        f"into the solid"
+    )

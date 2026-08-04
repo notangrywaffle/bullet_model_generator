@@ -278,6 +278,48 @@ def prepare(profile: Profile, *, max_detail: int, fillet_segments: int) -> Profi
     return dedupe(filter_detail(apply_fillets(profile, fillet_segments), max_detail))
 
 
+def self_intersections(profile: Profile) -> List[tuple]:
+    """Pairs of non-adjacent profile segments that cross.
+
+    A profile that folds back through itself still lathes and still comes out
+    watertight, so the usual checks pass -- but the faces on the folded stretch
+    end up pointing into the solid, which reads as inverted normals on the
+    model. That is how a hollow point whose cavity was wider than the nose
+    opening it sits in got shipped: nothing else caught it.
+    """
+    points = profile.points
+    n = len(points)
+    out: List[tuple] = []
+    for i in range(n):
+        a1 = points[i]
+        a2 = points[(i + 1) % n]
+        for j in range(i + 1, n):
+            # Adjacent segments share an endpoint by definition.
+            if j == i or (j + 1) % n == i or (i + 1) % n == j:
+                continue
+            b1 = points[j]
+            b2 = points[(j + 1) % n]
+            if _segments_cross(a1, a2, b1, b2):
+                out.append((i, j))
+    return out
+
+
+def _orientation(p, q, r) -> float:
+    return (q.r - p.r) * (r.z - p.z) - (q.z - p.z) * (r.r - p.r)
+
+
+def _segments_cross(a1, a2, b1, b2, tolerance: float = 1e-9) -> bool:
+    d1 = _orientation(b1, b2, a1)
+    d2 = _orientation(b1, b2, a2)
+    d3 = _orientation(a1, a2, b1)
+    d4 = _orientation(a1, a2, b2)
+    # Strict crossing only: profiles legitimately touch at the axis and at
+    # coincident radii, and treating those as intersections would be noise.
+    if (d1 * d2 < -tolerance) and (d3 * d4 < -tolerance):
+        return True
+    return False
+
+
 def loop(points: Iterable[ProfilePoint], name: str = "") -> Profile:
     return Profile(list(points), name)
 
