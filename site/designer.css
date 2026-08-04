@@ -1,0 +1,614 @@
+/* bulletgen designer -- e-paper.
+ *
+ * The design system is lifted from liapool.dev: warm paper surfaces, ink text,
+ * one muted red used sparingly, monospace for every label and number, sans for
+ * prose only, near-square corners, and a 2px left rail as the block delimiter.
+ *
+ * Two structural rules in here are load-bearing rather than decorative, and
+ * both are marked at the rule that carries them:
+ *   - .stage is the box viewer.js measures, so it must have no padding and no
+ *     border, or the WebGL buffer ends up larger than the box it draws into.
+ *   - every flex/grid child in the viewport column needs min-height: 0, or the
+ *     canvas cannot shrink and #resize()'s zero-guard hides the failure.
+ */
+
+/* ---------------------------------------------------------------- fonts -- */
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./vendor/fonts/jetbrains-mono-var.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./vendor/fonts/ibm-plex-sans-var.woff2') format('woff2-variations');
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* The headstamp face, and the only one that is not a UI choice. bulletgen's
+   Pillow renderer loads this exact file, so the maps in a zip downloaded from
+   the static site match the ones `bulletgen` generates. A .ttf rather than a
+   woff2 because Pillow cannot read woff2 and one shared file is the point.
+   `font-display: block` because falling back mid-render would produce a stamp
+   in the wrong typeface -- better a moment with no text. */
+@font-face {
+  font-family: 'Bulletgen Stamp';
+  src: url('./vendor/fonts/arimo-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+/* --------------------------------------------------------------- tokens -- */
+
+:root {
+  --paper: #f5f2eb;      /* surfaces: the rail, the bar, the viewport */
+  --page: #e5e2dc;       /* the cooler paper behind them */
+  --ink: #1a1a1a;
+  --ink-light: #6b6b6b;
+  --ink-muted: #9a9a9a;
+  --rule: #d5d0c6;       /* hairline dividers -- muted ink at paper opacity */
+  --accent: #b5473a;     /* "accent", not "warning": spend it sparingly */
+  --accent-text: #f5f2eb;
+
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+
+  --radius: 2px;
+  --fast: 100ms ease;
+  --normal: 200ms ease;
+
+  --rail-w: clamp(320px, 26vw, 384px);
+}
+
+/* ---------------------------------------------------------------- shell -- */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;      /* the rail scrolls; the page never does */
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-areas: 'rail stage';
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ----------------------------------------------------------------- rail -- */
+
+.rail {
+  grid-area: rail;
+  display: grid;
+  grid-template-rows: 1fr auto;   /* body scrolls, actions pinned */
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+}
+
+.rail-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 20px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-muted) transparent;
+}
+
+.rail-body::-webkit-scrollbar { width: 8px; }
+.rail-body::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 4px;
+}
+.rail-body::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
+
+.rail-actions {
+  padding: 14px 20px;
+  border-top: 2px solid var(--ink);   /* the site's thick nav-to-content rule */
+  background: var(--paper);
+}
+
+/* The complete-set link. A plain anchor to a static file rather than a button,
+   because there is nothing to build -- the browser is not involved. */
+/* The complete-set button. Sits under the two primary actions, so it wants
+   separating from them rather than sitting flush. */
+#full-archive {
+  margin-top: 10px;
+}
+
+/* The generated manifest block, on the static site. Monospace and selectable:
+   its job is to be read and copied, and it is the fallback when the clipboard
+   API is unavailable. */
+.toml-out {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper-shade, #f4f1ea);
+  border: 1px solid var(--rule, #cfc8ba);
+  resize: vertical;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+
+h1 {
+  margin: 0 0 2px;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h1 span { color: var(--accent); }
+
+.sub {
+  margin: 0 0 24px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-light);
+}
+
+/* --------------------------------------------------------------- groups -- */
+
+fieldset {
+  min-width: 0;   /* UA default is min-content, which blows out a 320px rail */
+  border: 0;
+  border-left: 2px solid var(--rule);
+  margin: 0 0 24px;
+  padding: 0 0 0 14px;
+  transition: border-color var(--normal);
+}
+
+/* The group you are working in takes the accent rail -- the site's "current"
+ * treatment, and the only place red appears other than errors. */
+fieldset:focus-within { border-left-color: var(--accent); }
+
+legend {
+  padding: 0;     /* UA adds inline padding */
+  margin-bottom: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ink-light);
+}
+
+fieldset:focus-within > legend { color: var(--accent); }
+
+/* --------------------------------------------------------------- fields -- */
+
+label {
+  display: block;
+  margin-top: 12px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-light);
+}
+
+label:first-of-type { margin-top: 0; }
+
+input[type='text'],
+select {
+  width: 100%;
+  margin-top: 5px;
+  padding: 7px 8px;
+  background: var(--page);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  transition: border-color var(--fast), background-color var(--fast);
+}
+
+input[type='text']::placeholder {
+  color: var(--ink-muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+input[type='text']:hover,
+select:hover { border-color: var(--ink-muted); }
+
+select {
+  appearance: none;
+  padding-right: 26px;
+  /* Chevron drawn in --ink-light. Inline so there is no asset to load. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b6b6b' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 9px;
+  cursor: pointer;
+}
+
+/* #projectile is disabled whenever Show is "Case only", and #download while a
+ * zip builds. Both were previously unstyled and read as live. */
+select:disabled,
+input:disabled,
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+select:disabled { background-image: none; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type='text']:focus-visible,
+select:focus-visible { border-color: var(--accent); }
+
+/* --------------------------------------------------------------- slider -- */
+
+/* Hand-built rather than `accent-color`, which fills the whole travelled track.
+ * Three full-width red bars is more accent than this system spends in total --
+ * on the site red marks exactly one thing. Here the track is a hairline and the
+ * red is held back for the thumb under hand. */
+input[type='range'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  margin-top: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--rule);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: background-color var(--fast), transform var(--fast);
+}
+
+input[type='range']:hover::-webkit-slider-thumb { background: var(--accent); }
+input[type='range']:active::-webkit-slider-thumb { transform: scale(1.15); }
+input[type='range']:focus-visible::-webkit-slider-thumb { background: var(--accent); }
+
+input[type='range']::-moz-range-track { height: 2px; background: var(--rule); }
+
+input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: background-color var(--fast);
+}
+
+input[type='range']:hover::-moz-range-thumb { background: var(--accent); }
+input[type='range']:focus-visible::-moz-range-thumb { background: var(--accent); }
+
+input[type='range']:focus-visible { outline-offset: 4px; }
+
+.value {
+  float: right;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------- checkbox -- */
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* -------------------------------------------------------------- buttons -- */
+
+button {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background-color var(--fast), color var(--fast), border-color var(--fast);
+}
+
+button + button { margin-top: 8px; }
+
+button:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+
+/* Tactile feedback, straight from the site's nav. */
+button:active:not(:disabled) { transform: scale(0.97); }
+
+button.ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--ink-muted);
+}
+
+button.ghost:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+button:disabled:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+button.ghost:disabled:hover {
+  background: transparent;
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- hints -- */
+
+/* The one place sans is used: these are prose, everything else is a label. */
+.hint {
+  margin: 12px 0 0;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-light);
+}
+
+.hint strong { color: var(--ink); font-weight: 500; }
+
+.hint code {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 4px;
+  background: var(--page);
+  border-radius: var(--radius);
+}
+
+/* ------------------------------------------------------------- viewport -- */
+
+.viewport {
+  grid-area: stage;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;    /* grid items default to min-height: auto */
+  overflow: hidden;
+}
+
+/* THE box viewer.js measures via canvas.parentElement.
+ *
+ * No padding and no border, ever: #resize() reads clientWidth/clientHeight,
+ * which include padding, while #view's box is the padding box -- any padding
+ * here makes the drawing buffer bigger than the area it is drawn into and the
+ * image stretches. The frame is painted by ::after instead. */
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;    /* flex items default to min-height: auto */
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--rule);
+  pointer-events: none;
+}
+
+/* Absolute, so the canvas can never feed its own size back into .stage. */
+#view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.status {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  z-index: 1;
+  pointer-events: none;   /* OrbitControls binds to #view; do not eat drags */
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink-light);
+}
+
+.status:empty { display: none; }
+.status.error { color: var(--accent); border-color: var(--accent); }
+
+/* --------------------------------------------------------------- viewbar -- */
+
+/* Subject options live under the preview because they only change what you are
+ * looking at -- they are not part of the variant the rail defines.
+ *
+ * nowrap is deliberate: a bar that wraps steals height from .stage on every
+ * resize and sets the ResizeObserver churning. Only the stacked breakpoint
+ * below allows it to wrap. */
+.viewbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* min-width floors the option text: below it "Assembled round" truncates to
+ * "Assembled" and "lod0 (high)" to "lod0 (hig". The bar scrolls rather than
+ * shrinking past legibility -- a scrollbar is a smaller cost than a clipped
+ * label, and wrapping is off the table (it would resize .stage; see above). */
+.viewbar-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 132px;
+  margin: 0;
+}
+
+.viewbar-field > span {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ink-light);
+}
+
+/* background-color, not the `background` shorthand: the shorthand resets
+ * background-image and takes the chevron off with it. */
+.viewbar select { margin-top: 0; background-color: var(--page); }
+
+.viewbar button {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------- stamp preview -- */
+
+/* renderHeight() fills this opaque white, because white means "surface" for the
+ * aoMap and normal source. Recolouring it would corrupt the texture, so the
+ * white is blended into the paper here instead -- multiply leaves the dark
+ * letterforms untouched and drops the background to the rail colour. */
+#flat {
+  display: block;
+  width: 100%;
+  max-width: 256px;
+  height: auto;
+  aspect-ratio: 1;
+  margin-top: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  mix-blend-mode: multiply;
+}
+
+/* Keys for the guide circles drawn in designer.js drawGuides(). If you change
+ * a stroke colour there, change it here too -- these are the same two colours
+ * written twice, and a mismatch makes the legend lie. */
+.legend-key {
+  display: inline-block;
+  width: 12px;
+  height: 0;
+  border-top: 2px dashed var(--accent);
+  vertical-align: middle;
+}
+
+.legend-key.rim { border-top: 2px solid var(--ink-light); }
+
+/* ---------------------------------------------------------- responsive -- */
+
+/* Stacked. The viewport goes on top and sticks, so the model stays visible
+ * while the controls scroll past it. */
+@media (max-width: 880px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+    grid-template-columns: minmax(0, 1fr);
+    /* DEFINITE, not auto. With auto, .stage's flex:1 over an auto-height parent
+     * plus an absolutely positioned canvas resolves to height 0 and the viewer
+     * silently goes blank -- #resize() bails on zero rather than complaining. */
+    grid-template-rows: clamp(280px, 46vh, 520px) auto;
+    grid-template-areas: 'stage' 'rail';
+  }
+
+  .viewport {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--page);
+  }
+
+  .rail {
+    border-right: 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  .rail-body { overflow-y: visible; }   /* the page scrolls instead */
+
+  .viewbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .viewbar-field { flex: 1 1 140px; }
+}
+
+/* Short windows: shrink the bar rather than the model. The selects still say
+ * what they are, so the captions are the first thing that can go. */
+@media (max-height: 620px) {
+  .viewbar { padding: 8px 14px; gap: 10px; }
+  .viewbar-field > span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  button:active:not(:disabled) { transform: none; }
+}

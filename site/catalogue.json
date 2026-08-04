@@ -1,0 +1,478 @@
+{
+ "capabilities": {
+  "fullArchive": {
+   "archive": "bulletgen-all.zip",
+   "bytes": 41231562,
+   "index": "models/full/index.json",
+   "pieces": 70
+  },
+  "manifest": "manifest.toml",
+  "saveToManifest": false
+ },
+ "cartridges": [
+  {
+   "family": "rimless-straight",
+   "name": "9x19mm Parabellum",
+   "primerFraction": 0.4467871485943775,
+   "projectiles": [
+    "fmj",
+    "jhp",
+    "tracer",
+    "frangible"
+   ],
+   "slug": "9x19"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": "5.56x45mm NATO",
+   "primerFraction": 0.4635416666666667,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "jhp",
+    "sp",
+    "tracer",
+    "bt"
+   ],
+   "slug": "5-56x45"
+  },
+  {
+   "family": "rimmed",
+   "name": ".38 Special",
+   "primerFraction": 0.3980322003577818,
+   "projectiles": [
+    "fmj",
+    "jhp",
+    "sp",
+    "wc",
+    "swc"
+   ],
+   "slug": "38-special"
+  },
+  {
+   "family": "rimless-straight",
+   "name": ".45 ACP",
+   "primerFraction": 0.43688524590163935,
+   "projectiles": [
+    "fmj",
+    "jhp",
+    "swc",
+    "frangible"
+   ],
+   "slug": "45-acp"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": ".308 Winchester",
+   "primerFraction": 0.443796835970025,
+   "projectiles": [
+    "fmj",
+    "sp",
+    "bt",
+    "jhp",
+    "ap"
+   ],
+   "slug": "308-win"
+  },
+  {
+   "family": "rimmed",
+   "name": ".357 Magnum",
+   "primerFraction": 0.3973214285714286,
+   "projectiles": [
+    "fmj",
+    "jhp",
+    "sp",
+    "swc"
+   ],
+   "slug": "357-mag"
+  },
+  {
+   "family": "rimmed",
+   "name": ".22 Long Rifle",
+   "primerFraction": 0.0,
+   "projectiles": [
+    "fmj",
+    "jhp"
+   ],
+   "slug": "22-lr"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": ".30-06 Springfield",
+   "primerFraction": 0.44269102990033227,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer",
+    "sp",
+    "bt"
+   ],
+   "slug": "30-06"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": "7.62x39mm",
+   "primerFraction": 0.4696035242290749,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer",
+    "sp",
+    "jhp"
+   ],
+   "slug": "7-62x39"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": "5.45x39mm",
+   "primerFraction": 0.445,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer"
+   ],
+   "slug": "5-45x39"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": "5.8x42mm",
+   "primerFraction": 0.427063339731286,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer"
+   ],
+   "slug": "5-8x42"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": "7.7x58mm Arisaka",
+   "primerFraction": 0.4415907207953604,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer"
+   ],
+   "slug": "7-7x58"
+  },
+  {
+   "family": "rebated-bottleneck",
+   "name": "5.7x28mm",
+   "primerFraction": 0.5705128205128206,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "bt",
+    "jhp"
+   ],
+   "slug": "5-7x28"
+  },
+  {
+   "family": "rimmed-bottleneck",
+   "name": "7.62x54mmR",
+   "primerFraction": 0.3680939226519337,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer",
+    "sp"
+   ],
+   "slug": "7-62x54r"
+  },
+  {
+   "family": "semi-rimmed-bottleneck",
+   "name": "6.5x50mmSR Arisaka",
+   "primerFraction": 0.4412251655629139,
+   "projectiles": [
+    "fmj",
+    "sp"
+   ],
+   "slug": "6-5x50"
+  }
+ ],
+ "finishes": {
+  "brass": {
+   "case-body": "#b78c3d",
+   "case-head": "#b78c3d",
+   "primer-cup": "#c6c6c2"
+  },
+  "fired": {
+   "case-body": "#8b672e",
+   "case-head": "#8b672e",
+   "primer-cup": "#c6c6c2"
+  },
+  "nickel": {
+   "case-body": "#c6c6c2",
+   "case-head": "#c6c6c2",
+   "primer-cup": "#c6c6c2"
+  },
+  "steel": {
+   "case-body": "#4f564a",
+   "case-head": "#4f564a",
+   "primer-cup": "#b78c3d"
+  }
+ },
+ "grooveStyles": [
+  "chamfered",
+  "radiused",
+  "square",
+  "tapered"
+ ],
+ "materials": {
+  "brass": "#b78c3d",
+  "brass-fired": "#8b672e",
+  "copper": "#b8683d",
+  "frangible": "#8b7e76",
+  "lead": "#808287",
+  "nickel": "#c6c6c2",
+  "polymer": "#25477a",
+  "steel": "#656a71",
+  "steel-lacquered": "#4f564a",
+  "tip-black": "#121214",
+  "tip-green": "#3e6932",
+  "tip-orange": "#c8661b",
+  "tip-red": "#992121"
+ },
+ "variants": [
+  {
+   "cartridges": [
+    "9x19",
+    "5-56x45",
+    "38-special",
+    "45-acp",
+    "308-win",
+    "357-mag",
+    "22-lr",
+    "30-06"
+   ],
+   "finish": "brass",
+   "grooveStyle": "radiused",
+   "name": "Federal",
+   "slug": "federal",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "FEDERAL",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "5-56x45"
+   ],
+   "finish": "brass",
+   "grooveStyle": "chamfered",
+   "name": "Lake City",
+   "slug": "lc",
+   "stamp": {
+    "calibre": "5.56MM",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "LC",
+    "natoCross": true,
+    "textRadius": 0.7,
+    "year": "12"
+   }
+  },
+  {
+   "cartridges": [
+    "9x19",
+    "5-56x45",
+    "308-win",
+    "7-62x39",
+    "5-45x39",
+    "7-62x54r"
+   ],
+   "finish": "steel",
+   "grooveStyle": "square",
+   "name": "Wolf",
+   "slug": "wolf",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "WOLF",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "9x19",
+    "38-special",
+    "45-acp",
+    "357-mag"
+   ],
+   "finish": "nickel",
+   "grooveStyle": "tapered",
+   "name": "Speer",
+   "slug": "speer",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "SPEER",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "9x19",
+    "5-56x45",
+    "38-special",
+    "45-acp",
+    "308-win",
+    "357-mag",
+    "22-lr",
+    "30-06"
+   ],
+   "finish": "brass",
+   "grooveStyle": "radiused",
+   "name": "Winchester",
+   "slug": "winchester",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "WINCHESTER",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "9x19",
+    "5-56x45",
+    "38-special",
+    "45-acp",
+    "308-win",
+    "357-mag",
+    "22-lr",
+    "30-06"
+   ],
+   "finish": "brass",
+   "grooveStyle": "chamfered",
+   "name": "Remington",
+   "slug": "remington",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "R-P",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "308-win",
+    "357-mag",
+    "45-acp",
+    "30-06",
+    "7-62x39"
+   ],
+   "finish": "nickel",
+   "grooveStyle": "radiused",
+   "name": "Hornady",
+   "slug": "hornady",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "HORNADY",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "7-62x54r",
+    "6-5x50",
+    "7-7x58",
+    "30-06",
+    "308-win"
+   ],
+   "finish": "brass",
+   "grooveStyle": "radiused",
+   "name": "Prvi Partizan",
+   "slug": "ppu",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "PPU",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "7-62x39",
+    "5-45x39",
+    "7-62x54r",
+    "9x19"
+   ],
+   "finish": "steel",
+   "grooveStyle": "square",
+   "name": "Barnaul",
+   "slug": "barnaul",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "BARNAUL",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "5-8x42",
+    "7-62x39",
+    "7-62x54r"
+   ],
+   "finish": "steel",
+   "grooveStyle": "chamfered",
+   "name": "Norinco",
+   "slug": "norinco",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "945",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": "21"
+   }
+  },
+  {
+   "cartridges": [
+    "5-7x28"
+   ],
+   "finish": "brass",
+   "grooveStyle": "radiused",
+   "name": "FN Herstal",
+   "slug": "fn",
+   "stamp": {
+    "calibre": "5.7x28",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "FN",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  }
+ ]
+}
