@@ -1,0 +1,53 @@
+# Projectile types.
+#
+# The split here is deliberate: *dimensions* live with the cartridge (a 9mm FMJ
+# and a 5.56 FMJ are wildly different lengths), while a projectile TYPE only
+# decides nose shape family, material regions and tip colour. That keeps a new
+# type cheap to add -- it is a handful of appearance fields, not a new set of
+# measurements.
+#
+# Tip colour coding is real convention rather than decoration: in US practice
+# black is armour piercing, red or orange a tracer, and 5.56 M855 is widely
+# known by its green tip.
+#
+# `nose` is one of:
+#   ogive        tangent ogive, the usual pointed/round profile
+#   hollow       ogive with a cavity in the nose (expands on impact)
+#   flat         wadcutter -- a cylinder with a flat or nearly flat meplat
+
+[types.fmj]
+slug = "fmj"
+name = "Full metal jacket"
+nose = "ogive"
+body_material = "copper"
+base_material = "lead"        # standard FMJ has an exposed lead base
+
+[types.jhp]
+slug = "jhp"
+name = "Jacketed hollow point"
+nose = "hollow"
+body_material = "copper"
+base_material = "lead"
+cavity_depth_fraction = 0.55     # of the nose length
+cavity_mouth_fraction = 0.42     # of the bullet diameter
+# Skiving -- the radial serrations cut into some hollow point jackets -- is not
+# rotationally symmetric, so it cannot be lathed. Like the headstamp it belongs
+# in a normal map, and is deferred with the rest of the texture work.
+
+[types.sp]
+slug = "sp"
+name = "Soft point"
+nose = "ogive"
+body_material = "copper"
+base_material = "lead"
+tip_material = "lead"            # jacket stops short, leaving lead exposed
+tip_fraction = 0.45              # of the nose length
+
+[types.ap]
+slug = "ap"
+name = "Armour piercing"
+nose = "ogive"
+body_material = "copper"
+base_material = "steel"
+tip_material = "tip-black"
+tip_fraction = 0.30

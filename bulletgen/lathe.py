@@ -1,0 +1,199 @@
+"""Revolve a 2D profile into a mesh.
+
+Winding convention: with the profile traversed so the solid interior lies to the
+*left* of travel in the `(r, z)` half-plane, quads are emitted as
+`(i, s) -> (i, s+1) -> (i+1, s+1) -> (i+1, s)`, which puts face normals
+outward. `mesh.signed_volume` asserts this, so a profile authored the wrong way
+round fails the test suite rather than quietly exporting inside-out.
+
+Shading: normals come from the profile tangent, averaged across a point when the
+two adjacent edges meet at a shallow angle and split into two rows when they do
+not. Cartridges need smooth shading around the circumference but genuinely hard
+edges at the rim, extractor groove and shoulder, and computing that here is more
+predictable than leaving it to Blender's auto-smooth.
+
+UVs: `u` is the angle fraction, `v` the normalised cumulative arc length along
+the profile. Nothing is textured yet, but this is exactly what the headstamp
+will need and generating it now avoids reopening the lathe later. Note that the
+head disc falls out of this as `u = angle, v = radius`, i.e. already a polar
+unwrap — but it occupies only a sliver of the global `v` range, so the headstamp
+pass will want to give the head material its own UV island rather than reuse
+this one.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import List, Optional, Tuple
+
+from .mesh import Face, Mesh
+from .profile import DETAIL_BASE, DETAIL_HIGH, Profile, prepare
+
+#: Profile corners meeting at more than this angle get split normals.
+DEFAULT_SHARP_ANGLE_DEG = 30.0
+
+#: Radii below this are treated as on-axis, where a ring collapses to a point.
+POLE_EPSILON = 1e-7
+
+#: Radial segments and fillet detail per LOD.
+LOD_SETTINGS = {
+    0: {"segments": 64, "fillet_segments": 3, "max_detail": DETAIL_HIGH},
+    1: {"segments": 16, "fillet_segments": 0, "max_detail": DETAIL_BASE},
+}
+
+
+def _edge_normals(points) -> List[Tuple[float, float]]:
+    """Outward 2D normal of each profile edge, in `(r, z)` space.
+
+    The edge from point i to i+1 has tangent `(dr, dz)`; rotating it by -90
+    degrees gives `(dz, -dr)`, which points away from the interior given the
+    left-hand traversal convention above.
+    """
+    n = len(points)
+    out: List[Tuple[float, float]] = []
+    for i in range(n):
+        a, b = points[i], points[(i + 1) % n]
+        dr, dz = b.r - a.r, b.z - a.z
+        length = math.hypot(dr, dz)
+        if length < 1e-12:
+            out.append((0.0, 0.0))
+        else:
+            out.append((dz / length, -dr / length))
+    return out
+
+
+def _arc_lengths(points) -> List[float]:
+    """Cumulative arc length at each point, plus the total, for the V coordinate."""
+    n = len(points)
+    cumulative = [0.0]
+    for i in range(n):
+        a, b = points[i], points[(i + 1) % n]
+        cumulative.append(cumulative[-1] + math.hypot(b.r - a.r, b.z - a.z))
+    return cumulative
+
+
+def revolve(
+    profile: Profile,
+    *,
+    segments: int,
+    material_default: str = "default",
+    sharp_angle_deg: float = DEFAULT_SHARP_ANGLE_DEG,
+    name: str = "",
+) -> Mesh:
+    """Revolve a closed profile around the Z axis."""
+    if segments < 3:
+        raise ValueError(f"need at least 3 radial segments, got {segments}")
+
+    points = profile.points
+    n = len(points)
+    materials = profile.resolved_materials(material_default)
+    edge_normals = _edge_normals(points)
+    cumulative = _arc_lengths(points)
+    total_length = cumulative[-1]
+    if total_length <= 0:
+        raise ValueError(f"profile {profile.name!r} has zero length")
+
+    sharp_cos = math.cos(math.radians(sharp_angle_deg))
+
+    # Build vertex rows. A smooth point contributes one row with an averaged
+    # normal; a sharp point contributes two, one per adjacent edge, so the
+    # crease survives export. `row_for[(point, edge)]` finds the right one.
+    rows: List[dict] = []
+    row_for: dict = {}
+    for i, point in enumerate(points):
+        prev_edge = (i - 1) % n
+        this_edge = i
+        pn = edge_normals[prev_edge]
+        tn = edge_normals[this_edge]
+        v = cumulative[i] / total_length
+
+        is_sharp = (pn[0] * tn[0] + pn[1] * tn[1]) < sharp_cos
+        if is_sharp:
+            for edge, normal in ((prev_edge, pn), (this_edge, tn)):
+                row_for[(i, edge)] = len(rows)
+                rows.append({"r": point.r, "z": point.z, "n": normal, "v": v})
+        else:
+            ar, az = pn[0] + tn[0], pn[1] + tn[1]
+            length = math.hypot(ar, az)
+            normal = (ar / length, az / length) if length > 1e-12 else tn
+            row_for[(i, prev_edge)] = row_for[(i, this_edge)] = len(rows)
+            rows.append({"r": point.r, "z": point.z, "n": normal, "v": v})
+
+    # Emit vertices: segments + 1 columns, the last duplicating the first so the
+    # UV seam has u = 1 rather than wrapping to 0.
+    columns = segments + 1
+    vertices: List[Tuple[float, float, float]] = []
+    uvs: List[Tuple[float, float]] = []
+    normals: List[Tuple[float, float, float]] = []
+    for row in rows:
+        nr, nz = row["n"]
+        for s in range(columns):
+            theta = 2.0 * math.pi * (s / segments)
+            cos_t, sin_t = math.cos(theta), math.sin(theta)
+            vertices.append((row["r"] * cos_t, row["r"] * sin_t, row["z"]))
+            uvs.append((s / segments, row["v"]))
+            if row["r"] < POLE_EPSILON and abs(nr) > 1e-9:
+                # On-axis ring: the radial part of the normal has no meaningful
+                # direction, so fall back to the axial component alone.
+                normals.append((0.0, 0.0, 1.0 if nz >= 0 else -1.0))
+            else:
+                normals.append((nr * cos_t, nr * sin_t, nz))
+
+    def index(row_idx: int, s: int) -> int:
+        return row_idx * columns + s
+
+    faces: List[Face] = []
+    for i in range(n):
+        start = row_for[(i, i)]
+        end = row_for[((i + 1) % n, i)]
+        r_start, r_end = rows[start]["r"], rows[end]["r"]
+        if r_start < POLE_EPSILON and r_end < POLE_EPSILON:
+            continue  # a run along the axis has no surface
+        material = materials[i]
+        for s in range(segments):
+            a, b = index(start, s), index(start, s + 1)
+            c, d = index(end, s + 1), index(end, s)
+            if r_start < POLE_EPSILON:
+                faces.append(Face((a, c, d), material))  # fan from the pole
+            elif r_end < POLE_EPSILON:
+                faces.append(Face((a, b, c), material))
+            else:
+                faces.append(Face((a, b, c, d), material))
+
+    return Mesh(
+        name=name or profile.name,
+        vertices=vertices,
+        uvs=uvs,
+        normals=normals,
+        faces=faces,
+    )
+
+
+def build(
+    profile: Profile,
+    lod: int,
+    *,
+    material_default: str = "default",
+    name: str = "",
+    segments: Optional[int] = None,
+) -> Mesh:
+    """Prepare a profile for `lod` and revolve it.
+
+    LOD is two independent knobs — radial segment count and the profile detail
+    filter — so there is no decimation step and the low-poly variant is
+    deterministic rather than approximate.
+    """
+    if lod not in LOD_SETTINGS:
+        raise ValueError(f"unknown lod {lod!r}, expected one of {sorted(LOD_SETTINGS)}")
+    settings = LOD_SETTINGS[lod]
+    prepared = prepare(
+        profile,
+        max_detail=settings["max_detail"],
+        fillet_segments=settings["fillet_segments"],
+    )
+    return revolve(
+        prepared,
+        segments=segments if segments is not None else settings["segments"],
+        material_default=material_default,
+        name=name,
+    )
