@@ -62,17 +62,19 @@ function drawGuides(layout) {
   ctx.clearRect(0, 0, size, size);
   ctx.drawImage(height, 0, 0, size, size);
 
+  // These two colours are --accent and --ink-light, mirrored by .legend-key and
+  // .legend-key.rim in designer.css. Change one side and the key starts lying.
   const scale = size / TEXTURE_SIZE;
   const centre = size / 2;
   ctx.save();
-  ctx.strokeStyle = 'rgba(220, 90, 70, 0.85)';
+  ctx.strokeStyle = 'rgba(181, 71, 58, 0.9)';
   ctx.setLineDash([5, 4]);
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(centre, centre, layout.primerRadius * scale, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.strokeStyle = 'rgba(120, 160, 255, 0.7)';
+  ctx.strokeStyle = 'rgba(107, 107, 107, 0.75)';
   ctx.beginPath();
   ctx.arc(centre, centre, layout.headRadius * scale - 1, 0, Math.PI * 2);
   ctx.stroke();
@@ -109,7 +111,9 @@ function applyFinish() {
 function setStatus(message, isError = false) {
   const el = $('status');
   el.textContent = message;
-  el.className = isError ? 'status error' : 'status';
+  // toggle rather than overwrite className, so styling classes on the element
+  // survive the first status update. `.status:empty` hides it when cleared.
+  el.classList.toggle('error', isError);
 }
 
 function option(value, label) {

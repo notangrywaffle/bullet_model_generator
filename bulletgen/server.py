@@ -249,7 +249,13 @@ def make_handler(manifest_path: str, assets_dir: str, delivery_dir: str):
             super().__init__(*args, directory=DESIGNER_DIR, **kwargs)
 
         def log_message(self, fmt, *args):  # quieter than the default
-            if "POST" in (args[0] if args else ""):
+            # send_error() reaches this through log_error() with an HTTPStatus
+            # as args[0] rather than a request line, so coerce before matching.
+            # Without it every 404 raises TypeError inside the handler and takes
+            # the request thread down with a traceback -- which includes both the
+            # favicon a browser always asks for and the missing-model path the
+            # designer relies on to show "run `bulletgen preview` to build it".
+            if args and "POST" in str(args[0]):
                 super().log_message(fmt, *args)
 
         def translate_path(self, path):

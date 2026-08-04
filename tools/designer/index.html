@@ -4,168 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bulletgen designer</title>
-<style>
-  :root {
-    --bg: #101216;
-    --panel: #191c22;
-    --line: #2a2f39;
-    --text: #dfe3ea;
-    --muted: #8d95a3;
-    --accent: #d8a54a;
-    --error: #e0705f;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    height: 100vh;
-    display: grid;
-    grid-template-columns: 310px 1fr 260px;
-  }
-  @media (max-width: 1000px) {
-    body { grid-template-columns: 1fr; height: auto; }
-  }
-  aside, section { min-width: 0; }
-  aside {
-    background: var(--panel);
-    border-right: 1px solid var(--line);
-    padding: 18px;
-    overflow-y: auto;
-  }
-  aside.right { border-right: none; border-left: 1px solid var(--line); }
-  h1 {
-    font-size: 15px; margin: 0 0 4px; letter-spacing: .02em;
-  }
-  h1 span { color: var(--accent); }
-  .sub { color: var(--muted); font-size: 12px; margin: 0 0 18px; }
-  fieldset {
-    border: none; border-top: 1px solid var(--line);
-    margin: 0 0 14px; padding: 14px 0 0;
-  }
-  legend {
-    color: var(--muted); font-size: 11px; text-transform: uppercase;
-    letter-spacing: .08em; padding: 0;
-  }
-  label { display: block; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
-  input[type=text], select {
-    width: 100%; margin-top: 4px; padding: 7px 8px;
-    background: #0d0f13; color: var(--text);
-    border: 1px solid var(--line); border-radius: 5px;
-    font: inherit; font-size: 13px;
-  }
-  input[type=range] { width: 100%; margin-top: 6px; accent-color: var(--accent); }
-  .row { display: flex; gap: 10px; }
-  .row > * { flex: 1; min-width: 0; }
-  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text); font-size: 13px; }
-  .check input { accent-color: var(--accent); }
-  .value { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
-  button {
-    width: 100%; margin-top: 12px; padding: 9px;
-    background: var(--accent); color: #17130a; border: 0; border-radius: 5px;
-    font: inherit; font-weight: 600; cursor: pointer;
-  }
-  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 400; }
-  button:hover { filter: brightness(1.08); }
-  section { position: relative; display: flex; flex-direction: column; }
-  #view { width: 100%; height: 100%; display: block; }
-  @media (max-width: 1000px) { section { height: 60vh; } }
-  .status {
-    position: absolute; left: 14px; bottom: 12px;
-    color: var(--muted); font-size: 12px; pointer-events: none;
-  }
-  .status.error { color: var(--error); }
-  #flat {
-    width: 100%; height: auto; border: 1px solid var(--line);
-    border-radius: 6px; background: #fff; margin-top: 8px;
-  }
-  .hint { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.5; }
-  .legend-key { display: inline-block; width: 10px; height: 0; border-top: 2px dashed #dc5a46; vertical-align: middle; }
-  .legend-key.rim { border-top: 2px solid #78a0ff; }
-</style>
+<link rel="stylesheet" href="./designer.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
 </head>
 <body>
 
-<aside>
-  <h1>bulletgen <span>designer</span></h1>
-  <p class="sub">Headstamp and case customisation, previewed live.</p>
+<!-- The rail holds everything that defines a variant. Order is the order you
+     work in: picking an existing variant repopulates every group below it. -->
+<aside class="rail">
+  <div class="rail-body">
+    <h1>bulletgen <span>designer</span></h1>
+    <p class="sub">Headstamp and case customisation, previewed live.</p>
 
-  <fieldset>
-    <legend>Headstamp</legend>
-    <label>Manufacturer <input type="text" id="manufacturer" placeholder="FEDERAL" autocomplete="off"></label>
-    <label>Calibre <input type="text" id="calibre" placeholder="left blank, uses the cartridge" autocomplete="off"></label>
-    <div class="row">
-      <label>Year <input type="text" id="year" placeholder="12" autocomplete="off"></label>
-    </div>
-    <div class="check"><input type="checkbox" id="nato"><span>NATO cross</span></div>
-  </fieldset>
+    <fieldset>
+      <legend>Manufacturer</legend>
+      <label for="load-variant">Load existing <select id="load-variant"></select></label>
+      <label for="slug">Slug <input type="text" id="slug" placeholder="federal" autocomplete="off"></label>
+      <label for="variant-name">Name <input type="text" id="variant-name" placeholder="Federal" autocomplete="off"></label>
+      <label class="check" for="scope-all"><input type="checkbox" id="scope-all" checked><span>All cartridges</span></label>
+    </fieldset>
 
-  <fieldset>
-    <legend>Stamp layout</legend>
-    <label>Text radius <span class="value" id="radius-value">0.70</span>
-      <input type="range" id="radius" min="0.3" max="0.9" step="0.01"></label>
-    <label>Font size <span class="value" id="fontsize-value">0.11</span>
-      <input type="range" id="fontsize" min="0.05" max="0.2" step="0.005"></label>
-    <label>Depth <span class="value" id="depth-value">0.75</span>
-      <input type="range" id="depth" min="0.1" max="1" step="0.05"></label>
-  </fieldset>
+    <fieldset>
+      <legend>Headstamp</legend>
+      <label for="manufacturer">Manufacturer <input type="text" id="manufacturer" placeholder="FEDERAL" autocomplete="off"></label>
+      <label for="calibre">Calibre <input type="text" id="calibre" placeholder="left blank, uses the cartridge" autocomplete="off"></label>
+      <label for="year">Year <input type="text" id="year" placeholder="12" autocomplete="off"></label>
+      <label class="check" for="nato"><input type="checkbox" id="nato"><span>NATO cross</span></label>
+    </fieldset>
 
-  <fieldset>
-    <legend>Case</legend>
-    <label>Extractor groove <select id="groove"></select></label>
-    <label>Finish <select id="finish"></select></label>
-    <p class="hint">
-      Groove profile is a manufacturer trait, not a property of the cartridge:
-      standards fix the groove diameter and bounds, but the corner shape is the
-      shape of the form tool that cut it.
-    </p>
-  </fieldset>
-</aside>
+    <fieldset>
+      <legend>Stamp layout</legend>
+      <label for="radius">Text radius <span class="value" id="radius-value">0.70</span>
+        <input type="range" id="radius" min="0.3" max="0.9" step="0.01"></label>
+      <label for="fontsize">Font size <span class="value" id="fontsize-value">0.11</span>
+        <input type="range" id="fontsize" min="0.05" max="0.2" step="0.005"></label>
+      <label for="depth">Depth <span class="value" id="depth-value">0.75</span>
+        <input type="range" id="depth" min="0.1" max="1" step="0.05"></label>
+      <!-- width/height are the drawing-buffer size, read as canvas.width in
+           drawGuides(). CSS sizes the element; these size the pixels. -->
+      <canvas id="flat" width="256" height="256"></canvas>
+      <p class="hint">
+        <span class="legend-key"></span> primer &nbsp;
+        <span class="legend-key rim"></span> rim.
+        Text between the two: the primer covers the middle of the head, so
+        anything drawn there is invisible on a loaded round.
+      </p>
+    </fieldset>
 
-<section>
-  <canvas id="view"></canvas>
-  <div class="status" id="status"></div>
-</section>
+    <fieldset>
+      <legend>Case</legend>
+      <label for="groove">Extractor groove <select id="groove"></select></label>
+      <label for="finish">Finish <select id="finish"></select></label>
+      <p class="hint">
+        Groove profile is a manufacturer trait, not a property of the cartridge:
+        standards fix the groove diameter and bounds, but the corner shape is the
+        shape of the form tool that cut it.
+      </p>
+    </fieldset>
 
-<aside class="right">
-  <fieldset style="border-top: none; padding-top: 0;">
-    <legend>Subject</legend>
-    <label>Cartridge <select id="cartridge"></select></label>
-    <label>Show <select id="part">
-      <option value="round">Assembled round</option>
-      <option value="case">Case only</option>
-    </select></label>
-    <label>Projectile <select id="projectile"></select></label>
-    <label>Detail <select id="lod">
-      <option value="0">lod0 (high)</option>
-      <option value="1">lod1 (low)</option>
-    </select></label>
-    <button class="ghost" id="head-on">Look at the headstamp</button>
-  </fieldset>
-
-  <fieldset>
-    <legend>Stamp texture</legend>
-    <canvas id="flat" width="256" height="256"></canvas>
-    <p class="hint">
-      <span class="legend-key"></span> primer &nbsp;
-      <span class="legend-key rim"></span> rim.
-      Text between the two: the primer covers the middle of the head, so
-      anything drawn there is invisible on a loaded round.
-    </p>
-  </fieldset>
-
-  <fieldset>
-    <legend>Variant</legend>
-    <label>Load existing <select id="load-variant"></select></label>
-    <label>Slug <input type="text" id="slug" placeholder="federal" autocomplete="off"></label>
-    <label>Name <input type="text" id="variant-name" placeholder="Federal" autocomplete="off"></label>
-    <div class="check"><input type="checkbox" id="scope-all" checked><span>All cartridges</span></div>
-    <button id="save">Save to manifest</button>
-    <button class="ghost" id="download">Download this cartridge</button>
     <p class="hint">
       <strong>Save</strong> writes the variant into manifest.toml and renders its
       headstamp maps; run <code>bulletgen</code> afterwards to build its models.
@@ -173,8 +71,38 @@
       current design — both LODs of case, projectiles and rounds, the primer, and
       both headstamp maps — without needing to save first.
     </p>
-  </fieldset>
+  </div>
+
+  <div class="rail-actions">
+    <button id="save">Save to manifest</button>
+    <button class="ghost" id="download">Download this cartridge</button>
+  </div>
 </aside>
+
+<section class="viewport">
+  <!-- .stage is the box viewer.js measures. It must stay free of padding and
+       borders; see the note on .stage in designer.css. -->
+  <div class="stage">
+    <canvas id="view"></canvas>
+    <div class="status" id="status"></div>
+  </div>
+
+  <!-- Subject options: these change what you are looking at, not what gets
+       saved, which is why they sit with the preview rather than in the rail. -->
+  <div class="viewbar">
+    <label class="viewbar-field" for="cartridge"><span>Cartridge</span><select id="cartridge"></select></label>
+    <label class="viewbar-field" for="part"><span>Show</span><select id="part">
+      <option value="round">Assembled round</option>
+      <option value="case">Case only</option>
+    </select></label>
+    <label class="viewbar-field" for="projectile"><span>Projectile</span><select id="projectile"></select></label>
+    <label class="viewbar-field" for="lod"><span>Detail</span><select id="lod">
+      <option value="0">lod0 (high)</option>
+      <option value="1">lod1 (low)</option>
+    </select></label>
+    <button class="ghost" id="head-on">Look at the headstamp</button>
+  </div>
+</section>
 
 <script type="module" src="./designer.js"></script>
 </body>
