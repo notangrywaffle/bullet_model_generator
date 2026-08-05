@@ -36,21 +36,26 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 import zipfile
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from .materials import DEFAULT_FINISH, FINISHES, write_mtl
+from .markings import band_aspect, map_size
 from .naming import (
     MAP_HEIGHT,
     MAP_NORMAL,
     PART_CASE,
+    PART_PAYLOAD,
     PART_PRIMER,
     PART_PROJECTILE,
     PART_ROUND,
+    PART_WAD,
     PARTS_WITH_VARIANT,
     ModelName,
     headstamp_filename,
+    marking_filename,
 )
 from .specs.loader import CartridgeSpec, PrimerSpec, SpecError
 
@@ -116,8 +121,12 @@ def _model_pairs(
     """Every model in a bundle, as (delivery name, preview name).
 
     The two differ only where a variant field exists: the preview set puts the
-    groove style there, the delivery set a manufacturer. Projectiles and primers
-    carry no variant, so both names are identical and the file is reused as-is.
+    groove style there, the delivery set a manufacturer. Projectiles, payloads,
+    wads and primers carry no variant, so both names are identical and the file
+    is reused as-is.
+
+    Which shared parts appear follows from the cartridge: a metallic round ships
+    a projectile, a shotshell ships a payload and the wad that carries it.
     """
     projectile_slugs = list(projectile_slugs)
     lods = list(lods)
@@ -151,14 +160,18 @@ def _model_pairs(
                     ),
                 )
             )
+        shared_parts = (
+            (PART_PAYLOAD, PART_WAD) if spec.is_shotshell else (PART_PROJECTILE,)
+        )
         for slug in projectile_slugs:
-            shared = ModelName(
-                part=PART_PROJECTILE,
-                cartridge=spec.slug,
-                projectile_type=slug,
-                lod=lod,
-            )
-            pairs.append((shared, shared))
+            for part in shared_parts:
+                shared = ModelName(
+                    part=part,
+                    cartridge=spec.slug,
+                    projectile_type=slug,
+                    lod=lod,
+                )
+                pairs.append((shared, shared))
         # Rimfire has no primer to ship: the priming compound is in the rim and
         # is part of the case.
         if primer_size is not None:
@@ -200,10 +213,17 @@ def _finish_for(delivery: ModelName, finish: str) -> str:
     return finish if delivery.part in PARTS_WITH_VARIANT else DEFAULT_FINISH
 
 
-def _mtl_text(materials: Iterable[str], finish: str, head_map: Optional[str]) -> str:
+def _mtl_text(
+    materials: Iterable[str],
+    finish: str,
+    head_map: Optional[str],
+    body_map: Optional[str] = None,
+) -> str:
     """Delivery MTL for one model in one finish, via the one writer there is."""
     buffer = io.StringIO()
-    write_mtl(materials, buffer, finish=finish, head_map=head_map)
+    write_mtl(
+        materials, buffer, finish=finish, head_map=head_map, body_map=body_map
+    )
     return buffer.getvalue()
 
 
@@ -225,6 +245,15 @@ def bundle_manifest(
     )
 
     head_map = _tokenise(headstamp_filename(spec.slug, TOKEN_SLUG, MAP_HEIGHT))
+    # Only a shotshell has a printed side. The name is emitted whether or not
+    # the browser ends up drawing anything on it, for the same reason the
+    # headstamp's is: the MTL has to reference a stable filename, and an empty
+    # marking simply produces a map of flat hull colour.
+    body_map = (
+        _tokenise(marking_filename(spec.slug, TOKEN_SLUG))
+        if spec.is_shotshell
+        else None
+    )
 
     entries = []
     mtl: Dict[str, Dict[str, str]] = {name: {} for name in sorted(FINISHES)}
@@ -242,7 +271,9 @@ def bundle_manifest(
 
         materials = _materials_of(preview_dir, preview)
         for finish in mtl:
-            mtl[finish][stem] = _mtl_text(materials, _finish_for(delivery, finish), head_map)
+            mtl[finish][stem] = _mtl_text(
+                materials, _finish_for(delivery, finish), head_map, body_map
+            )
 
     return {
         "cartridge": spec.slug,
@@ -255,6 +286,24 @@ def bundle_manifest(
                 headstamp_filename(spec.slug, TOKEN_SLUG, MAP_NORMAL)
             ),
         },
+        # What the browser needs to draw the printed band: the filename to
+        # write, and the texture size, which comes from the band's proportions
+        # rather than being square. See `markings.map_size`.
+        "marking": (
+            {
+                "map": body_map,
+                "size": list(
+                    map_size(
+                        band_aspect(
+                            math.pi * spec.value("hull_outer_diameter"),
+                            spec.value("crimp_start") - spec.value("head_height"),
+                        )
+                    )
+                ),
+            }
+            if body_map
+            else None
+        ),
         "entries": entries,
         "mtl": mtl,
         "readme": README.format(cartridge=spec.name, variant=TOKEN_NAME),

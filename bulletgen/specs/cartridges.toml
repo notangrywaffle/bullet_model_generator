@@ -51,6 +51,10 @@ flash_hole_diameter = 1.50
 # mouth. Photographs of loaded 9mm show essentially no bare cylinder above the
 # mouth. The resulting ogive is 1.80 calibre, normal for a pistol round nose.
 projectile_length = 15.19          # 115gr FMJ, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 115
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 1.20  # small flat at the tip
 projectile_boat_tail_length = 0.0  # flat base
 
@@ -85,6 +89,10 @@ neck_length = 6.10                 # base of neck to case mouth
 # Nose defaults to the exposed length (12.70mm), giving a 5.8 calibre ogive --
 # a long spitzer, as expected for a rifle bullet.
 projectile_length = 23.24          # 62gr M855, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 62
+projectile_density_g_cm3 = 9.05
 projectile_meplat_diameter = 0.60
 projectile_boat_tail_length = 2.60
 projectile_boat_tail_angle_deg = 9.0
@@ -114,6 +122,10 @@ flash_hole_diameter = 1.70
 # 158 gr at an assumed 11.20 g/cm3 (essentially solid lead, unjacketed).
 # Nose defaults to the exposed length (10.03mm), a 1.89 calibre round nose.
 projectile_length = 17.82          # 158gr round nose, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 158
+projectile_density_g_cm3 = 11.2
 projectile_meplat_diameter = 2.60
 projectile_boat_tail_length = 0.0
 
@@ -145,6 +157,10 @@ flash_hole_diameter = 1.60    # large primer
 # 230 gr at an assumed 10.75 g/cm3 (lead core, copper jacket) -- the same
 # assumption as 9x19, which is the same construction at a different size.
 projectile_length = 16.82          # 230gr FMJ, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 230
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 3.00  # a broad flat: the .45 is famously blunt
 projectile_boat_tail_length = 0.0
 
@@ -178,6 +194,10 @@ neck_length = 7.70                 # base of neck to case mouth
 # 150 gr at an assumed 10.75 g/cm3 (lead core, copper jacket -- no steel
 # penetrator, so denser than the M855 assumption used for 5.56).
 projectile_length = 27.72          # 150gr FMJ, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 150
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 0.70
 projectile_boat_tail_length = 2.00
 projectile_boat_tail_angle_deg = 9.0
@@ -210,6 +230,10 @@ wall_thickness_base = 0.55
 flash_hole_diameter = 1.70
 # 158 gr at an assumed 10.75 g/cm3 (jacketed, unlike the .38's plain lead).
 projectile_length = 17.19          # 158gr JSP, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 158
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 2.20
 projectile_boat_tail_length = 0.0
 
@@ -252,6 +276,10 @@ projectile_heel_length = 2.80
 # the mass is trimmed with the meplat instead -- a .22 round nose is genuinely
 # very blunt, which is what makes the numbers work out.
 projectile_length = 12.60          # 40gr lead round nose
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 40
+projectile_density_g_cm3 = 11.3
 projectile_meplat_diameter = 3.16  # tuned to 40gr; a .22 RN really is this blunt
 projectile_boat_tail_length = 0.0
 
@@ -290,6 +318,10 @@ neck_length = 9.75
 shoulder_half_angle_deg = 17.5     # typical for the case shape; not published
 # 152 gr M2 Ball at an assumed 10.75 g/cm3 (lead core, gilding metal jacket).
 projectile_length = 28.62          # 152gr M2 Ball, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 152
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 0.70
 projectile_boat_tail_length = 0.0  # M2 Ball is flat-based
 
@@ -325,6 +357,10 @@ neck_length = 7.60
 # The density is back-derived from the real 26.8mm bullet length rather than
 # guessed: at a flat 8.00 the model came out a full millimetre too long.
 projectile_length = 26.80          # 122gr M43, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 122
+projectile_density_g_cm3 = 8.4
 projectile_meplat_diameter = 0.80
 projectile_boat_tail_length = 2.30
 projectile_boat_tail_angle_deg = 9.0
@@ -358,6 +394,10 @@ neck_length = 6.20
 # 53 gr 7N6 at an assumed 7.80 g/cm3. The 7N6 is deliberately light for its
 # length: a steel core, a lead sheath, and a hollow air pocket in the tip.
 projectile_length = 25.55          # 53gr 7N6, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 53
+projectile_density_g_cm3 = 7.8
 projectile_meplat_diameter = 0.55
 projectile_boat_tail_length = 2.00
 projectile_boat_tail_angle_deg = 9.0
@@ -390,6 +430,10 @@ neck_length = 6.50
 shoulder_half_angle_deg = 21.0     # typical for the case shape; not published
 # 64 gr DBP87 at an assumed 8.20 g/cm3 (steel core, lead sheath, copper jacket).
 projectile_length = 26.30          # 64gr DBP87, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 64
+projectile_density_g_cm3 = 8.2
 projectile_meplat_diameter = 0.55
 projectile_boat_tail_length = 2.10
 projectile_boat_tail_angle_deg = 9.0
@@ -422,6 +466,10 @@ neck_length = 8.40
 shoulder_half_angle_deg = 20.0     # typical for the case shape; not published
 # 182 gr Type 97 at an assumed 10.75 g/cm3 (lead core, cupronickel jacket).
 projectile_length = 32.06          # 182gr Type 97 ball, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 182
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 0.75
 projectile_boat_tail_length = 2.40
 projectile_boat_tail_angle_deg = 9.0
@@ -465,6 +513,10 @@ shoulder_half_angle_deg = 22.0     # typical for the case shape; not published
 # 40 gr SS197SR at an assumed 9.50 g/cm3 (lead core, polymer tip). The military
 # SS190 is lighter again -- an aluminium core with a steel penetrator.
 projectile_length = 15.76          # 40gr SS197SR, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 40
+projectile_density_g_cm3 = 9.5
 projectile_meplat_diameter = 0.50
 projectile_boat_tail_length = 0.0
 
@@ -498,6 +550,10 @@ shoulder_half_angle_deg = 17.0     # typical for the case shape; not published
 # enough lead to sit at ordinary jacketed density -- assuming otherwise made
 # the modelled bullet 4.4 calibres long, against a real 3.6.
 projectile_length = 28.60          # 148gr LPS ball, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 148
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 0.75
 projectile_boat_tail_length = 2.40
 projectile_boat_tail_angle_deg = 9.0
@@ -536,5 +592,444 @@ shoulder_half_angle_deg = 20.0     # typical for the case shape; not published
 # so: at a pointed 0.65mm the same length weighed 116gr, because an ogive that
 # long and thin has very little volume in it.
 projectile_length = 31.20          # 139gr round nose, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 139
+projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 3.42  # 52% of calibre -- a true round nose
 projectile_boat_tail_length = 0.0  # the Type 38 round is flat-based
+
+# -- more of the same, added for the guns that fire them -------------------
+#
+# None of these needed new geometry: they are existing families at new sizes.
+# .40 S&W is the UMP40, 7.92x57 the Kar98k, .338 Lapua the AWM, and the .700
+# Nitro Express is here because a double rifle is a repair job like any other.
+
+[cartridges.40-sw]
+slug = "40-sw"
+name = ".40 S&W"
+family = "rimless-straight"
+primer = "small"
+
+[cartridges.40-sw.published]
+source = "SAAMI, via Wikipedia infobox (en.wikipedia.org/wiki/.40_S%26W)"
+bullet_diameter = 10.16       # .400 in
+neck_diameter = 10.74         # .423 in
+base_diameter = 10.77         # .424 in -- essentially no taper
+rim_diameter = 10.77          # .424 in, level with the base: rimless
+rim_thickness = 1.40          # .055 in
+case_length = 21.59           # .850 in
+overall_length = 28.83        # 1.135 in
+case_capacity_mm3 = 1250.0    # 19.3 gr H2O
+
+[cartridges.40-sw.modelled]
+# A shortened 10mm Auto, so it uses a small primer where the .45 uses a large
+# one -- the head is only fractionally wider than 9x19's.
+groove_diameter = 9.43        # 0.876 of base diameter, matching the others
+groove_start = 1.40           # forward face of the rim
+groove_end = 3.10
+web_thickness = 1.60
+wall_thickness_base = 0.55
+flash_hole_diameter = 1.50    # small primer
+# 180 gr at an assumed 10.75 g/cm3 (lead core, copper jacket) -- the original
+# factory loading and still the most common.
+# Real 180gr .40 FMJ measures about 15.6mm, so this runs 3-4% long.
+projectile_length = 16.15          # 180gr FMJ, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 180
+projectile_density_g_cm3 = 10.75
+projectile_meplat_diameter = 1.30  # a truncated-cone flat, typical of the .40
+projectile_boat_tail_length = 0.0
+
+[cartridges.7-92x57]
+slug = "7-92x57"
+name = "7.92x57mm Mauser"
+family = "rimless-bottleneck"
+primer = "large"
+
+[cartridges.7-92x57.published]
+source = "CIP, via Wikipedia infobox (en.wikipedia.org/wiki/7.92×57mm_Mauser)"
+bullet_diameter = 8.22
+neck_diameter = 9.08
+shoulder_diameter = 10.95
+base_diameter = 11.94
+rim_diameter = 11.95
+rim_thickness = 1.30
+case_length = 57.00
+overall_length = 82.00
+case_capacity_mm3 = 4090.0
+
+[cartridges.7-92x57.modelled]
+groove_diameter = 10.46       # 0.876 of base diameter
+groove_start = 1.30
+groove_end = 3.40
+web_thickness = 3.00
+wall_thickness_base = 0.85
+flash_hole_diameter = 2.00
+neck_length = 8.00
+shoulder_half_angle_deg = 20.75    # quoted as alpha/2 for the 8mm Mauser
+# 197.5 gr at an assumed 10.75 g/cm3. This is the s.S. Patrone of 1933, the
+# heavy boat-tailed load the Kar98k was sighted for -- not the lighter 154gr
+# S Patrone of 1903, which is a different bullet in the same case.
+# A real sS bullet measures 35.3mm, so this runs about 4% short -- the meplat
+# has very little leverage here, so the residual is in the density assumption.
+projectile_length = 33.97          # 197.5gr sS boat tail, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 197.5
+projectile_density_g_cm3 = 10.75
+projectile_meplat_diameter = 0.80  # a spitzer: very nearly a point
+projectile_boat_tail_length = 4.00
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.338-lapua]
+slug = "338-lapua"
+name = ".338 Lapua Magnum"
+family = "rimless-bottleneck"
+primer = "large"
+
+[cartridges.338-lapua.published]
+source = "CIP, via Wikipedia infobox (en.wikipedia.org/wiki/.338_Lapua_Magnum)"
+bullet_diameter = 8.61
+neck_diameter = 9.46
+shoulder_diameter = 13.82
+base_diameter = 14.91
+rim_diameter = 14.93          # level with the base: rimless, despite "Magnum"
+rim_thickness = 1.52
+case_length = 69.20
+overall_length = 93.50
+case_capacity_mm3 = 7532.0
+
+[cartridges.338-lapua.modelled]
+# Beltless, unlike most cartridges calling themselves magnums -- it headspaces
+# on its shoulder, which is part of why it shoots as well as it does.
+groove_diameter = 13.06       # 0.876 of base diameter
+groove_start = 1.52
+groove_end = 3.60
+web_thickness = 3.50
+wall_thickness_base = 0.95
+flash_hole_diameter = 2.00
+neck_length = 8.00
+shoulder_half_angle_deg = 20.0     # typical for the case shape; not published
+# 250 gr at an assumed 10.75 g/cm3 (lead core, copper jacket). The 250gr Scenar
+# is the load the AWM was built around.
+# A 250gr Scenar measures 37.0mm, which this lands on to within 1%.
+projectile_length = 37.42          # 250gr match boat tail, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 250
+projectile_density_g_cm3 = 10.75
+projectile_meplat_diameter = 0.80
+projectile_boat_tail_length = 5.00
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.700-ne]
+slug = "700-ne"
+name = ".700 Nitro Express"
+# Rimmed and straight, which is to say geometrically a .38 Special four times
+# over: double rifles extract on a flange, so a big-bore British round has no
+# extractor groove at all.
+family = "rimmed"
+primer = "large"
+
+[cartridges.700-ne.published]
+# Published in inches; converted at 25.4 mm/in and rounded to 0.01 mm.
+source = "Wikipedia infobox (en.wikipedia.org/wiki/.700_Nitro_Express)"
+bullet_diameter = 17.78       # .700 in
+neck_diameter = 18.54         # .730 in
+base_diameter = 19.81         # .780 in
+rim_diameter = 22.61          # .890 in -- 14% proud of the base
+rim_thickness = 2.18          # .086 in
+case_length = 88.90           # 3.50 in
+overall_length = 106.68       # 4.20 in
+
+[cartridges.700-ne.modelled]
+web_thickness = 3.50
+wall_thickness_base = 1.10
+flash_hole_diameter = 2.20
+# 1000 gr at an assumed 10.75 g/cm3 (lead core, copper jacket). A soft point at
+# this size is a hunting bullet; the monolithic brass `solid` type is the other
+# half of a dangerous-game pair, and it says so with `length_fraction` rather
+# than a second set of measurements here.
+# Real 1000gr .700 bullets measure about 33.8mm, so this runs ~7% short. Most
+# of the gap is the density assumption: a big-bore soft point carries far more
+# copper in proportion than a rifle bullet does, so 10.75 is too high here.
+projectile_length = 30.72          # 1000gr soft point, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 1000
+projectile_density_g_cm3 = 10.75
+projectile_meplat_diameter = 5.00  # 28% of calibre -- a very blunt round nose
+projectile_boat_tail_length = 0.0  # flat base
+
+[cartridges.50-bmg]
+slug = "50-bmg"
+name = ".50 BMG"
+family = "rimless-bottleneck"
+# The one cartridge here that takes neither a small nor a large primer: the #35
+# arsenal primer is nearly twice the diameter of a large rifle one.
+primer = "bmg"
+
+[cartridges.50-bmg.published]
+source = "SAAMI / CIP, via Wikipedia infobox (en.wikipedia.org/wiki/.50_BMG)"
+bullet_diameter = 12.98
+neck_diameter = 14.22
+shoulder_diameter = 18.14
+base_diameter = 20.42
+rim_diameter = 20.42          # exactly level with the base
+rim_thickness = 2.26
+case_length = 99.31
+overall_length = 138.43
+case_capacity_mm3 = 18973.0   # 292.8 gr H2O -- 22x a 9x19
+
+[cartridges.50-bmg.modelled]
+groove_diameter = 17.89       # 0.876 of base diameter
+groove_start = 2.26
+groove_end = 5.50
+web_thickness = 6.00          # a very deep web: this is a 60,000 psi case head
+wall_thickness_base = 1.40
+flash_hole_diameter = 2.40
+neck_length = 12.00
+shoulder_half_angle_deg = 15.0     # typical for the case shape; not published
+# 661 gr M33 ball at an assumed 7.87 g/cm3, which is STEEL, not the 10.75 used
+# for lead-cored bullets everywhere else in this file. M33 has a mild steel
+# core under a gilding metal jacket, and at 10.75 the modelled bullet came out
+# 3.7 calibres long against a real 4.5 -- the same argument 7.62x54R makes in
+# the opposite direction, and the density check is what surfaces it.
+# At 7.87 the calibrated length lands within 0.2% of the real 58.7mm, which is
+# about as good a confirmation of a density assumption as this file gets.
+projectile_length = 58.80          # 661gr M33 ball, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 661
+projectile_density_g_cm3 = 7.87
+projectile_meplat_diameter = 1.60
+projectile_boat_tail_length = 6.00
+projectile_boat_tail_angle_deg = 9.0
+
+# -- belted magnums -------------------------------------------------------
+#
+# The last family the enum could not describe. A belt is a raised band at rim
+# diameter sitting just forward of the extractor groove, and the case
+# headspaces on the front of it rather than on a shoulder or a rim. Both of
+# these inherit the .375 H&H head, which is why their belt figures are
+# identical and why so much else in the magnum world shares them.
+#
+# `belt_end` and `belt_step` are modelled: the standards give a belt diameter
+# and a length forward of the head, but not how sharply the band tapers back
+# down to the body, which in practice is a short chamfer.
+
+[cartridges.300-wm]
+slug = "300-wm"
+name = ".300 Winchester Magnum"
+family = "belted-bottleneck"
+primer = "large"
+
+[cartridges.300-wm.published]
+source = "SAAMI, via Wikipedia infobox (en.wikipedia.org/wiki/.300_Winchester_Magnum)"
+bullet_diameter = 7.82
+neck_diameter = 8.61
+shoulder_diameter = 12.42
+base_diameter = 13.03
+rim_diameter = 13.51          # .532 in -- the belt, which is also the rim
+rim_thickness = 1.27          # .050 in: the extractor flange, not the belt
+case_length = 66.55
+overall_length = 84.84
+case_capacity_mm3 = 6100.0
+
+[cartridges.300-wm.modelled]
+belt_diameter = 13.51         # .532 in, the H&H belt
+belt_end = 5.59               # .220 in forward of the head face
+belt_step = 0.60              # the chamfer back down to the body
+groove_diameter = 12.14       # .478 in, cut into the belt
+groove_start = 1.27
+groove_end = 3.30
+web_thickness = 3.40
+wall_thickness_base = 0.90
+flash_hole_diameter = 2.00
+# A famously short neck -- shorter than one calibre, which is the usual
+# complaint about this cartridge and the reason it is fussy to reload.
+neck_length = 6.70
+shoulder_half_angle_deg = 25.0     # typical for the case shape; not published
+# 190 gr at an assumed 10.75 g/cm3 (lead core, copper jacket).
+# Real 190gr .308 match bullets measure about 33.5mm; this lands 3% short.
+projectile_length = 32.57          # 190gr match boat tail, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 190
+projectile_density_g_cm3 = 10.75
+projectile_meplat_diameter = 0.80
+projectile_boat_tail_length = 4.50
+projectile_boat_tail_angle_deg = 9.0
+
+[cartridges.458-wm]
+slug = "458-wm"
+name = ".458 Winchester Magnum"
+# Belted AND straight: the belt is not tied to a bottleneck, which is exactly
+# why the two are independent axes rather than one family label.
+family = "belted-straight"
+primer = "large"
+
+[cartridges.458-wm.published]
+source = "SAAMI, via Wikipedia infobox (en.wikipedia.org/wiki/.458_Winchester_Magnum)"
+bullet_diameter = 11.63
+neck_diameter = 12.22
+base_diameter = 13.03
+rim_diameter = 13.51
+# The infobox reports .220 in here, but that is the BELT length measured from
+# the head face, not the rim. The extractor flange is .050 in, the same as
+# every other cartridge sharing the H&H head -- taken at .220 the head comes
+# out four times too thick.
+rim_thickness = 1.27
+case_length = 63.50
+overall_length = 84.84
+case_capacity_mm3 = 6170.0
+
+[cartridges.458-wm.modelled]
+belt_diameter = 13.51
+belt_end = 5.59
+belt_step = 0.60
+groove_diameter = 12.14
+groove_start = 1.27
+groove_end = 3.30
+web_thickness = 3.40
+wall_thickness_base = 0.95
+flash_hole_diameter = 2.00
+# 500 gr at an assumed 10.75 g/cm3 (lead core, copper jacket) -- the standard
+# load, and what the cartridge is judged on.
+# A real 500gr .458 measures about 33.0mm, or 2.84 calibres. The meplat is what
+# gets it there: at a pointed 3.2mm the same mass wanted 36.4mm, which is 3.13
+# calibres and wrong for a bullet this blunt. 56% of calibre is in line with the
+# 6.5x50 round nose, which needed the same argument.
+projectile_length = 33.85          # 500gr soft point, mass-calibrated
+# The two figures the length above was fitted to, as data rather than
+# prose, so tests/test_density.py can check it instead of a reader.
+projectile_nominal_grains = 500
+projectile_density_g_cm3 = 10.75
+projectile_meplat_diameter = 6.50  # 56% of calibre -- a big-bore round nose
+projectile_boat_tail_length = 0.0  # flat base
+
+# -- shotshells -----------------------------------------------------------
+#
+# A different CONSTRUCTION rather than a different family: a plastic hull on a
+# brass head, closed with a folded crimp over a payload. The family is still
+# `rimmed`, which is dimensionally true -- a 12-gauge rim stands 8% proud of its
+# head -- and that keeps the head geometry and the rim check working unchanged.
+#
+# Two things to know before editing these numbers.
+#
+# SAAMI publishes head and rim diameters as tolerance RANGES rather than single
+# figures (head .800-.809 in, rim .866-.886 in), so the values below are the
+# midpoints and are recorded as published because the range is. It explicitly
+# does NOT specify the height of the brass, calling it optional -- so
+# `head_height` is a manufacturer choice and sits in `modelled` alongside
+# groove style, which is the same kind of decision.
+#
+# `case_length` is the height of the LOADED, CRIMPED shell, because that is what
+# the model is and what the profile is checked against. The "2 3/4 inch" in the
+# name is the uncrimped hull, recorded separately as `hull_length`: folding the
+# mouth shut takes about 8mm off it.
+
+[cartridges.12ga]
+slug = "12ga"
+name = "12 Gauge 2 3/4in"
+family = "rimmed"
+construction = "shotshell"
+primer = "209"
+
+[cartridges.12ga.published]
+source = "SAAMI shotshell dimensions (ranges; midpoints taken), via reloading references"
+bore_diameter = 18.53         # .729 in
+base_diameter = 20.55         # .809 in, the brass head
+rim_diameter = 22.25          # .876 in, midpoint of .866-.886
+rim_thickness = 1.90          # .075 in
+hull_length = 70.00           # 2.75 in, uncrimped -- what the designation names
+case_length = 62.20           # 2.449 in loaded and fold-crimped
+overall_length = 62.20        # nothing protrudes from a crimped shell
+
+[cartridges.12ga.modelled]
+head_height = 8.00            # "low brass". SAAMI does not specify this at all.
+hull_wall_thickness = 0.75
+hull_outer_diameter = 20.20   # the plastic tube, just inside the brass head
+base_wad_height = 12.00       # the plug filling the bottom of the hull
+crimp_start = 58.00           # where the mouth folds over
+crimp_petals = 6              # a six-point star. Eight-point crimps exist too.
+flash_hole_diameter = 2.03    # .080 in, wide: a 209 has a lot to vent
+web_thickness = 3.00          # brass above the primer pocket, under the base wad
+
+[cartridges.12ga-3in]
+slug = "12ga-3in"
+name = "12 Gauge 3in Magnum"
+family = "rimmed"
+construction = "shotshell"
+primer = "209"
+
+[cartridges.12ga-3in.published]
+# Identical head; only the tube is longer. That is the whole difference between
+# a 2 3/4 and a 3 inch shell, and it is why a 3 inch chamber feeds both.
+source = "SAAMI shotshell dimensions (ranges; midpoints taken), via reloading references"
+bore_diameter = 18.53
+base_diameter = 20.55
+rim_diameter = 22.25
+rim_thickness = 1.90
+hull_length = 76.20           # 3.00 in
+case_length = 68.00
+overall_length = 68.00
+
+[cartridges.12ga-3in.modelled]
+head_height = 16.00           # "high brass", as magnum loads usually are
+hull_wall_thickness = 0.75
+hull_outer_diameter = 20.20
+base_wad_height = 9.00        # shallower, to leave room for the heavier payload
+crimp_start = 63.80
+crimp_petals = 6
+flash_hole_diameter = 2.03
+web_thickness = 3.00
+
+# -- specialty --------------------------------------------------------------
+#
+# WARNING, and it applies only to this section: everything below is modelled
+# from collector references rather than from a standard. No SAAMI or CIP
+# drawing for a signal flare turned up, and the figures that circulate for one
+# disagree -- 26.5mm cases are quoted at 81.5, 100, 135 and 150mm for different
+# types. So `published` here carries the nominal calibre and a source that says
+# plainly what it is, and everything else sits in `modelled`.
+#
+# These are the only two blocks in this file not backed by a published drawing.
+# Treat their numbers as plausible rather than authoritative, and replace them
+# outright if a real drawing ever surfaces.
+
+# A Very pistol signal flare. Shotshell CONSTRUCTION, which is not a stretch:
+# it is a tube on a metal head with a base wad, a battery-cup primer and a
+# payload closed in by a rolled crimp. That is a shotshell in every respect
+# except the word "gauge", and modelling it as one costs nothing.
+[cartridges.26-5mm-flare]
+slug = "26-5mm-flare"
+name = "26.5mm Signal Flare"
+family = "rimmed"
+construction = "shotshell"
+# Rolled, not folded: there is a solid candle underneath, and nothing to fold
+# into. The case model has no payload to ask, so the cartridge says so itself.
+crimp = "roll"
+primer = "209"
+
+[cartridges.26-5mm-flare.published]
+source = "Collector references (IAA forum), NOT a published standard -- see the section note"
+bore_diameter = 26.50
+base_diameter = 27.50
+rim_diameter = 30.00
+rim_thickness = 1.50
+hull_length = 81.50
+case_length = 78.00
+overall_length = 78.00
+
+[cartridges.26-5mm-flare.modelled]
+head_height = 10.00
+hull_wall_thickness = 1.00
+hull_outer_diameter = 27.20
+base_wad_height = 10.00
+crimp_start = 74.00
+crimp_petals = 6
+flash_hole_diameter = 2.03
+web_thickness = 3.00

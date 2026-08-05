@@ -34,11 +34,9 @@ from typing import Optional
 from . import build as builders
 from .cases import GROOVE_STYLES
 from .materials import (
-    CASE_BODY,
-    CASE_HEAD,
     FINISHES,
     MATERIALS,
-    PRIMER_CUP,
+    SEMANTIC,
     resolve,
 )
 from .specs.loader import SpecError, load_cartridges, load_primers
@@ -53,6 +51,12 @@ DESIGNER_DIR = os.path.join(
 
 def _hex(rgb) -> str:
     return "#" + "".join(f"{int(round(c * 255)):02x}" for c in rgb)
+
+
+def _parts_for(spec) -> list:
+    """The `part` values present in this cartridge's bundle, in display order."""
+    shared = ["payload", "wad"] if spec.is_shotshell else ["projectile"]
+    return ["round", "case"] + shared
 
 
 def _catalogue(
@@ -99,6 +103,10 @@ def _catalogue(
                 "primerFraction": primer_fraction(
                     spec, primers.get(spec.primer)
                 ),
+                # Which parts the bundle holds. Emitted rather than hardcoded
+                # in JS, because it now varies by archetype: a metallic round
+                # ships a projectile and a shell ships a payload and a wad.
+                "parts": _parts_for(spec),
             }
             for spec in cartridges.values()
             if spec.slug in plan
@@ -109,7 +117,7 @@ def _catalogue(
         "finishes": {
             name: {
                 material: _hex(resolve(material, name).diffuse)
-                for material in (CASE_BODY, CASE_HEAD, PRIMER_CUP)
+                for material in SEMANTIC
             }
             for name in sorted(FINISHES)
         },
@@ -201,6 +209,19 @@ def make_handler(manifest_path: str, assets_dir: str, delivery_dir: str):
             # designer relies on to show "run `bulletgen preview` to build it".
             if args and "POST" in str(args[0]):
                 super().log_message(fmt, *args)
+
+        def end_headers(self):
+            # Never cache anything from the preview server.
+            #
+            # The whole loop this exists for is tweak -> regenerate -> look, and
+            # `SimpleHTTPRequestHandler` sends `Last-Modified` with no
+            # `Cache-Control`, which lets a browser hold a bundle across a
+            # rebuild on its own heuristics. That failure is invisible in the
+            # worst way: the page is fine, the zip is fine on disk, and the
+            # model on screen is simply an old one. This is a dev server on
+            # localhost, so there is nothing to trade away by refusing.
+            self.send_header("Cache-Control", "no-store, must-revalidate")
+            super().end_headers()
 
         def translate_path(self, path):
             # Models live outside the designer directory, so they are mounted

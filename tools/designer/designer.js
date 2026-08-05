@@ -7,6 +7,11 @@
 
 import { Viewer } from './viewer.js';
 import { DEFAULTS, fontReady, isEmpty, renderHeight, renderNormal } from './stamp.js';
+import {
+  DEFAULTS as MARKING_DEFAULTS,
+  isEmpty as markingIsEmpty,
+  renderMarking,
+} from './markings.js';
 import { mergeZips, readZip, writeZip } from './zip.js';
 import { greyscalePngOf, rgbPngOf } from './png.js';
 import { archiveName, assembleDelivery } from './delivery.js';
@@ -29,12 +34,17 @@ const state = {
   finish: 'brass',
   lod: 0,
   stamp: { ...DEFAULTS, manufacturer: 'FEDERAL' },
+  // Only the third line: brand and gauge are taken from the stamp, mirroring
+  // `variants.marking_for`.
+  marking: { ...MARKING_DEFAULTS },
 };
 
 let catalogue = null;
 let viewer = null;
 const height = document.createElement('canvas');
 const normal = document.createElement('canvas');
+// Sized when the bundle says how, because the band is not square.
+const marking = document.createElement('canvas');
 height.width = height.height = TEXTURE_SIZE;
 normal.width = normal.height = TEXTURE_SIZE;
 
@@ -59,11 +69,46 @@ function effectiveStamp() {
   return { ...state.stamp, calibre: cartridge ? cartridge.name.toUpperCase() : '' };
 }
 
+// Mirror of variants.marking_for(): brand and gauge come from the headstamp,
+// because a maker prints the same two things it stamps. The load is
+// deliberately absent -- a case is identical whatever is loaded into it, which
+// is also why the case carries no projectile field in its name.
+function effectiveMarking() {
+  const stamp = effectiveStamp();
+  return {
+    ...state.marking,
+    brand: state.marking.brand || stamp.manufacturer,
+    calibre: state.marking.calibre || stamp.calibre,
+  };
+}
+
+// The size and the plastic colour both come from elsewhere: the band's
+// proportions are in the bundle, and `map_Kd` replaces a material's diffuse
+// value rather than tinting it, so the map has to carry the hull colour too.
+function markingSize() {
+  const bundle = bundles.get(`${state.cartridge}/${state.grooveStyle}`);
+  return bundle?.manifest?.marking?.size || null;
+}
+
+function hullColour() {
+  // The band the marking is drawn on, since the map replaces that material's
+  // diffuse value outright and so has to repaint the plastic under the ink.
+  return catalogue.finishes[state.finish]?.['hull-print'] || '#8b191b';
+}
+
+function redrawMarking() {
+  const size = markingSize();
+  if (!size) return;
+  renderMarking(marking, effectiveMarking(), hullColour(), size);
+  viewer.refreshStamp();
+}
+
 // Redraw the stamp and push it to the GPU. Called on every keystroke, which is
 // the whole point of the tool -- you cannot judge arc spacing from a TOML file.
 function redrawStamp() {
   const layout = renderHeight(height, effectiveStamp(), primerFraction());
   renderNormal(height, normal, 2.5);
+  redrawMarking();
   viewer.refreshStamp();
   drawGuides(layout);
 }
@@ -127,7 +172,10 @@ function entryFor(manifest, part = state.part, lod = state.lod) {
     (e) =>
       e.part === part &&
       e.lod === lod &&
-      (part === 'case' || e.projectile === state.projectile)
+      // Entries for parts that carry no load simply have no `projectile`
+      // field, so this asks the entry rather than keeping a list of which
+      // parts those are.
+      (e.projectile === undefined || e.projectile === state.projectile)
   );
 }
 
@@ -136,6 +184,10 @@ async function reload() {
   setStatus(`loading ${label}`);
   try {
     const { manifest, files } = await bundleFor();
+    // The band's proportions arrive with the bundle, so the marking cannot be
+    // drawn until now -- and has to be redrawn when the cartridge changes.
+    $('marking-field').hidden = !manifest.marking;
+    redrawMarking();
     const entry = entryFor(manifest);
     if (!entry) throw new Error(`no ${state.part} in this bundle`);
     await viewer.load(entry.source, decoder.decode(files.get(entry.source)));
@@ -153,6 +205,10 @@ function applyFinish() {
     ...catalogue.finishes[state.finish],
     ...catalogue.materials,
   });
+  // Unlike the headstamp, the body map carries its background colour, because
+  // `map_Kd` replaces a material's diffuse value rather than tinting it. So a
+  // finish change is a redraw here, not just a colour write.
+  redrawMarking();
 }
 
 function setStatus(message, isError = false) {
@@ -182,10 +238,37 @@ function refreshProjectiles() {
   state.projectile = fillSelect($('projectile'), cartridge.projectiles, state.projectile);
 }
 
+// What "Show" offers depends on the cartridge, because a shotshell ships a
+// payload and a wad where a metallic round ships a projectile. The list comes
+// from the catalogue rather than being written out here twice.
+const PART_LABELS = {
+  round: 'Assembled round',
+  case: 'Case only',
+  projectile: 'Projectile only',
+  payload: 'Payload only',
+  wad: 'Wad only',
+};
+
+function refreshParts() {
+  const parts = cartridgeOf(state.cartridge).parts || ['round', 'case'];
+  const select = $('part');
+  select.replaceChildren(...parts.map((p) => option(p, PART_LABELS[p] || p)));
+  if (!parts.includes(state.part)) state.part = parts[0];
+  select.value = state.part;
+  syncProjectileControl();
+}
+
+// The projectile picker only means something for parts that carry one. A case
+// is identical whatever is loaded into it, which is why it has no such field.
+function syncProjectileControl() {
+  $('projectile').disabled = state.part === 'case';
+}
+
 function bind() {
   $('cartridge').addEventListener('change', (e) => {
     state.cartridge = e.target.value;
     refreshProjectiles();
+    refreshParts();
     redrawStamp(); // primer fraction differs per cartridge
     reload();
   });
@@ -198,7 +281,7 @@ function bind() {
   ]) {
     $(id).addEventListener('change', (e) => {
       state[key] = key === 'lod' ? Number(e.target.value) : e.target.value;
-      $('projectile').disabled = state.part === 'case';
+      syncProjectileControl();
       reload();
     });
   }
@@ -218,6 +301,11 @@ function bind() {
       redrawStamp();
     });
   }
+
+  $('marking-detail').addEventListener('input', (e) => {
+    state.marking.detail = e.target.value;
+    redrawMarking();
+  });
 
   $('nato').addEventListener('change', (e) => {
     state.stamp.natoCross = e.target.checked;
@@ -333,6 +421,10 @@ async function download() {
       slug,
       name,
       maps,
+      marking:
+        manifest.marking && !markingIsEmpty(effectiveMarking())
+          ? await rgbPngOf(marking)
+          : null,
     });
 
     const archive = archiveName(manifest, slug);
@@ -547,7 +639,7 @@ async function boot() {
   await fontReady();
 
   viewer = new Viewer($('view'));
-  viewer.setTextures(height, normal);
+  viewer.setTextures(height, normal, marking);
 
   state.cartridge = fillSelect(
     $('cartridge'),
@@ -555,6 +647,7 @@ async function boot() {
     state.cartridge,
   );
   refreshProjectiles();
+  refreshParts();
   state.grooveStyle = fillSelect($('groove'), catalogue.grooveStyles, state.grooveStyle);
   state.finish = fillSelect($('finish'), Object.keys(catalogue.finishes), state.finish);
   fillSelect($('load-variant'), ['', ...catalogue.variants.map((v) => v.slug)], '');

@@ -1,0 +1,168 @@
+# What a shotshell is loaded with. All values in MILLIMETRES unless named
+# otherwise.
+#
+# Deliberately NOT an extension of projectiles.toml. A projectile type says what
+# nose family a bullet has and how its material regions split, and every field
+# on it -- ogive, meplat, boat tail, heel -- assumes one solid thing seated in a
+# case mouth. A payload is not that. Buckshot is nine loose spheres; a bean bag
+# is a folded cloth pillow; a flare is a pyrotechnic candle. Sharing the table
+# would mean most fields being meaningless most of the time.
+#
+# `form` decides how the geometry is made, and there are only three:
+#
+#   lathe    a surface of revolution, like everything else here
+#   pellets  N spheres stacked in layers -- the one payload that is not a
+#            revolve, and the reason payloads.py generates meshes directly
+#   column   a plain cylinder standing in for shot too fine to model
+#
+# `wad` is the plastic carrier under the payload, and it varies with what it is
+# carrying: a shot cup keeps pellets together down the barrel, a slug wad is a
+# gas seal on a post, and a bean bag or a flare needs only the seal.
+#
+# `crimp` matters more than it looks. A star crimp folds over shot; a slug or a
+# flare is roll-crimped over a top wad, because there is a single solid object
+# underneath and nothing to fold into. This is why both crimps exist.
+
+# -- shot -----------------------------------------------------------------
+
+[payloads.00buck]
+slug = "00buck"
+name = "00 Buckshot"
+form = "pellets"
+pellet_diameter = 8.38        # .33 in
+pellet_count = 9              # the standard 2 3/4in load
+material = "lead"
+wad = "cup"
+crimp = "star"
+nominal_grains = 485          # 9 pellets of lead at 11.34 g/cm3, about 1 1/8 oz
+density_g_cm3 = 11.34   # solid lead spheres, modelled individually
+
+[payloads.00buck-mag]
+slug = "00buck-mag"
+name = "00 Buckshot, magnum"
+form = "pellets"
+pellet_diameter = 8.38
+pellet_count = 15             # what the extra quarter inch of hull buys
+material = "lead"
+wad = "cup"
+crimp = "star"
+nominal_grains = 808
+density_g_cm3 = 11.34   # solid lead spheres, modelled individually
+
+[payloads.4buck]
+slug = "4buck"
+name = "No. 4 Buckshot"
+form = "pellets"
+pellet_diameter = 6.10        # .24 in
+pellet_count = 27
+material = "lead"
+wad = "cup"
+crimp = "star"
+nominal_grains = 561
+density_g_cm3 = 11.34   # solid lead spheres, modelled individually
+
+[payloads.birdshot]
+slug = "birdshot"
+name = "No. 7 1/2 Birdshot"
+# Not modelled pellet by pellet, and the reason is arithmetic rather than
+# laziness: a 1 1/8 oz load of #7 1/2 is about 400 pellets, and at roughly a
+# hundred triangles each that is 40,000 against a 16,000 budget for the whole
+# lod0 round. Buckshot is modelled individually because nine spheres cost
+# nothing; anything past a couple of dozen becomes a column of shot instead.
+form = "column"
+pellet_diameter = 2.41        # .095 in -- recorded even though it is not drawn
+pellet_count = 394
+material = "lead"
+wad = "cup"
+crimp = "star"
+nominal_grains = 492          # 1 1/8 oz
+density_g_cm3 = 7.03   # lead at 62% random close packing -- the column is mostly air
+
+# -- single projectiles ---------------------------------------------------
+
+[payloads.slug]
+slug = "slug"
+name = "Foster Slug"
+form = "lathe"
+# A Foster slug is mostly hollow: the deep cavity puts the mass forward of the
+# centre of pressure, which is what makes a slug fly nose-first out of a smooth
+# bore. Take the cavity away and it weighs three times what it should.
+diameter_fraction = 0.94      # of the hull bore
+length = 23.00
+nose_fraction = 0.25          # a blunt dome, and short: the cavity needs the room
+cavity_mouth_fraction = 0.90  # of the slug diameter
+cavity_depth_fraction = 0.72  # of the slug length
+# That leaves a 0.88mm skirt, which is thin and is meant to be: the skirt is
+# what swages down when the slug meets a choke, so a thick one would defeat the
+# design. Mass-calibrated to 437.5gr, which it hits to within 0.2%.
+material = "lead"
+wad = "post"
+crimp = "roll"                # nothing to fold over a solid slug
+nominal_grains = 437.5        # 1 oz
+density_g_cm3 = 11.34   # solid lead
+
+[payloads.rubber-slug]
+slug = "rubber-slug"
+name = "Rubber Baton"
+form = "lathe"
+diameter_fraction = 0.92
+length = 19.30                # mass-calibrated to 4.75g
+nose_fraction = 0.35
+material = "rubber"
+wad = "seal"
+crimp = "roll"
+nominal_grains = 73           # about 4.75 g
+density_g_cm3 = 1.2   # moulded rubber
+
+[payloads.bean-bag]
+slug = "bean-bag"
+name = "Bean Bag"
+# A woven bag of fine shot. In flight it splays out and on impact it pancakes,
+# and neither of those is a surface of revolution -- but folded inside the hull,
+# which is the only state this models, it really is a short rounded cylinder.
+form = "lathe"
+diameter_fraction = 0.96
+length = 29.40                # mass-calibrated to 40g
+nose_fraction = 0.45          # heavily rounded: it is cloth, not machined
+material = "fabric"
+wad = "seal"
+crimp = "roll"
+nominal_grains = 611          # 40 g, the CTS Super-Sock figure
+density_g_cm3 = 6.3   # fine lead shot inside woven cloth, loosely packed
+
+[payloads.flare]
+slug = "flare"
+name = "Signal Flare"
+# A pressed pyrotechnic candle. The orange hull is the point of it: colour is
+# how a flare round is told apart from a live one in the dark, which is the
+# situation it exists for.
+form = "lathe"
+diameter_fraction = 0.90
+length = 30.00
+nose_fraction = 0.15          # barely domed
+material = "pyrotechnic"
+wad = "seal"
+crimp = "roll"
+# 11.4 g of composition, which is what fits and is also about what a 12ga
+# flare really carries -- the hull only has 43mm of usable length in it.
+nominal_grains = 176
+density_g_cm3 = 1.8   # pressed pyrotechnic composition
+
+# -- 26.5mm ---------------------------------------------------------------
+
+[payloads.flare-26]
+slug = "flare-26"
+name = "26.5mm Signal Flare"
+# Its own entry rather than reusing `flare`, because a payload's length is an
+# absolute measurement while its diameter is a fraction of the bore -- so the
+# same block in a 26.5mm case would be the right width and quite the wrong
+# weight. A bigger flare carries more composition, which is the point of it.
+form = "lathe"
+diameter_fraction = 0.94
+length = 45.00
+nose_fraction = 0.12
+material = "pyrotechnic"
+wad = "seal"
+crimp = "roll"
+nominal_grains = 528          # about 34 g of composition
+density_g_cm3 = 1.8

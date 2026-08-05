@@ -8,7 +8,15 @@
 # Small pistol and small rifle share a diameter (.175 in); large pistol and
 # large rifle share theirs (.210 in). They differ only in cup thickness and
 # pocket depth, by well under 0.2 mm, which is not visible at this scale. Two
-# models therefore cover all four nominal types.
+# models therefore cover all four nominal types, which is why there are four
+# blocks here rather than six: `small` and `large` are the standardised pair,
+# and the other two are genuinely different objects rather than size variants.
+#
+# `bmg` and `209` are the exceptions to "standardised", each for its own reason.
+# The .50 BMG takes an arsenal primer nearly twice the diameter of a large rifle
+# one. A shotshell takes a battery cup, which is a cup inside a cup and so a
+# different SHAPE, not merely a different diameter -- that is what the optional
+# `cap_diameter` and `cap_recess` express, and no Boxer primer carries them.
 #
 # Rimfire cartridges (.22 LR) have no primer at all -- the compound is in the
 # rim -- so a cartridge may legitimately declare `primer = "none"`.
@@ -41,4 +49,47 @@ pocket_depth = 3.30           # large rifle .128-.132 in; large pistol is shallo
 cup_height = 3.20
 cup_wall = 0.30
 face_dish = 0.07
+seat_recess = 0.05
+
+[primers.bmg]
+slug = "bmg"
+name = "No. 35 arsenal (.50 BMG)"
+
+[primers.bmg.published]
+# The infobox names the primer TYPE, and that much is citable. It does not give
+# a diameter, and no SAAMI or CIP drawing for it turned up -- so unlike the
+# small/large pair, every dimension below sits in `modelled`. See the note there.
+source = "Primer type from the .50 BMG Wikipedia infobox; no dimensional standard found"
+
+[primers.bmg.modelled]
+# NOT a standard. Reloading suppliers quote the #35 as .315-.318 in and the
+# pocket as roughly .225 in deep; .316 in is taken as the midpoint. If a SAAMI
+# figure is ever found it should replace this outright, exactly as the header
+# of cartridges.toml says of projectile lengths.
+diameter = 8.03               # .316 in, midpoint of .315-.318 as quoted
+pocket_depth = 5.72           # .225 in
+cup_height = 5.50
+cup_wall = 0.45               # a heavier cup: it holds back far more pressure
+face_dish = 0.08
+seat_recess = 0.05
+
+[primers.209]
+slug = "209"
+name = "No. 209 shotshell battery cup"
+
+[primers.209.published]
+source = "Battery cup and cap diameters as quoted by shotshell primer makers"
+diameter = 6.17               # .243 in, the outer battery cup
+cap_diameter = 5.31           # .209 in, the inner cap -- where the name comes from
+
+[primers.209.modelled]
+# A battery cup is two cups: an outer flanged tube pressed into the shell head,
+# with the cap-and-anvil assembly seated inside it. From outside you see a ring
+# of battery cup with the cap face set slightly into it, which is what
+# `cap_recess` draws. Absent those keys the builder makes a plain cup.
+cap_recess = 0.30             # how far the cap face sits below the battery cup rim
+pocket_depth = 7.75           # far deeper than a rifle pocket: the cup is tall
+cup_height = 7.60             # .300 in. A 209 is tall rather than wide.
+cup_wall = 0.35
+face_dish = 0.05              # a 209 face is flatter than a rifle primer's
 seat_recess = 0.05

@@ -28,10 +28,11 @@ from .naming import LODS
 from .specs.loader import (
     NO_PRIMER,
     CartridgeSpec,
+    Payload,
     SpecError,
     load_cartridges,
+    load_loads,
     load_primers,
-    load_projectile_types,
 )
 from .stamp import DEFAULT_SIZE
 from .variants import Variant, load_variants
@@ -117,7 +118,13 @@ def _fallback_variant(groove_style: Optional[str]) -> Variant:
 
 
 def _load_all():
-    return load_cartridges(), load_primers(), load_projectile_types()
+    """Specs, primers, and the merged projectile-type / payload registry.
+
+    One registry rather than two because they occupy the same slot everywhere
+    downstream -- the manifest lists them under one key per cartridge and the
+    filename scheme gives them the same field. See `loader.load_loads`.
+    """
+    return load_cartridges(), load_primers(), load_loads()
 
 
 def _build_delivery_set(
@@ -346,8 +353,18 @@ def cmd_list(args) -> int:
             f"  {spec.slug:12} {spec.name:22} {spec.family:20} primer={spec.primer}"
         )
     print("Projectile types:")
-    for ptype in types.values():
-        print(f"  {ptype.slug:12} {ptype.name:22} nose={ptype.nose}")
+    for load in types.values():
+        if isinstance(load, Payload):
+            continue
+        print(f"  {load.slug:12} {load.name:22} nose={load.nose}")
+    print("Shotshell payloads:")
+    for load in types.values():
+        if not isinstance(load, Payload):
+            continue
+        print(
+            f"  {load.slug:12} {load.name:22} {load.form:8} "
+            f"wad={load.wad:5} crimp={load.crimp}"
+        )
     print("Groove styles:")
     for name in sorted(GROOVE_STYLES):
         marker = " (default)" if name == DEFAULT_GROOVE_STYLE else ""

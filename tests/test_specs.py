@@ -18,6 +18,8 @@ from bulletgen.specs.loader import (
     load_projectile_types,
 )
 
+from .loads import METALLIC, SHELLS
+
 CARTRIDGES = load_cartridges()
 PRIMERS = load_primers()
 TYPES = load_projectile_types()
@@ -32,24 +34,32 @@ def test_every_cartridge_cites_a_source():
         assert spec.family in FAMILIES
 
 
+#: The envelope dimensions a standard actually gives, per archetype. A shell
+#: publishes a bore where a metallic case publishes a bullet and a neck, and it
+#: has neither -- but the rule is the same in both cases: these come from the
+#: standard and never from `modelled`.
+PUBLISHED_ENVELOPE = (
+    "base_diameter",
+    "rim_diameter",
+    "case_length",
+    "overall_length",
+)
+PUBLISHED_METALLIC = ("bullet_diameter", "neck_diameter")
+PUBLISHED_SHOTSHELL = ("bore_diameter",)
+
+
 @pytest.mark.parametrize("slug", sorted(CARTRIDGES))
 def test_published_and_modelled_stay_separate(slug):
     spec = CARTRIDGES[slug]
     # Envelope dimensions must come from the standard, never from the modelled
     # block, or the split stops meaning anything.
-    for key in (
-        "bullet_diameter",
-        "neck_diameter",
-        "base_diameter",
-        "rim_diameter",
-        "case_length",
-        "overall_length",
-    ):
+    extra = PUBLISHED_SHOTSHELL if spec.is_shotshell else PUBLISHED_METALLIC
+    for key in PUBLISHED_ENVELOPE + extra:
         assert key in spec.published, f"{slug}: {key} must be a published value"
         assert key not in spec.modelled
 
 
-@pytest.mark.parametrize("slug", sorted(CARTRIDGES))
+@pytest.mark.parametrize("slug", METALLIC)
 def test_mouth_wall_is_derived_not_guessed(slug):
     spec = CARTRIDGES[slug]
     # The mouth closes on the heel where there is one. On a rimfire the bullet
@@ -75,14 +85,14 @@ def test_interior_fits_inside_the_case(slug):
     assert spec.value("flash_hole_diameter") < primer.value("diameter")
 
 
-@pytest.mark.parametrize("slug", sorted(CARTRIDGES))
+@pytest.mark.parametrize("slug", METALLIC)
 def test_projectile_leaves_room_for_a_bearing_surface(slug):
     spec = CARTRIDGES[slug]
     assert spec.nose_length < spec.value("projectile_length")
     assert spec.value("projectile_length") < spec.value("overall_length")
 
 
-@pytest.mark.parametrize("slug", sorted(CARTRIDGES))
+@pytest.mark.parametrize("slug", METALLIC)
 def test_exposed_length_is_derived_from_published_values(slug):
     spec = CARTRIDGES[slug]
     assert spec.exposed_projectile_length == pytest.approx(
@@ -92,7 +102,7 @@ def test_exposed_length_is_derived_from_published_values(slug):
     assert spec.value("projectile_length") > spec.exposed_projectile_length
 
 
-@pytest.mark.parametrize("slug", sorted(CARTRIDGES))
+@pytest.mark.parametrize("slug", METALLIC)
 def test_ogive_covers_the_whole_exposed_projectile(slug):
     # Loaded rounds show essentially no bare cylinder above the case mouth --
     # the taper starts at the mouth. A nose shorter than the exposed length
@@ -107,13 +117,15 @@ def test_primers_are_shared_and_seat_below_flush():
         assert primer.value("face_dish") < primer.value("cup_wall"), (
             "a dish deeper than the wall would pierce the primer face"
         )
-    # Every centrefire cartridge names a primer that actually exists, and both
-    # sizes are in use -- the large primer model was shipped for a while before
-    # any cartridge called for one, which meant it was never really exercised.
+    # Every centrefire cartridge names a primer that actually exists, and every
+    # primer that exists is named by a cartridge -- the large primer model was
+    # shipped for a while before any cartridge called for one, which meant it
+    # was never really exercised. Equality in both directions catches that and
+    # also catches a primer size left behind when its cartridge is removed.
     sizes = {c.primer for c in CARTRIDGES.values() if c.primer != NO_PRIMER}
-    assert sizes <= set(PRIMERS), f"unknown primer size in {sizes - set(PRIMERS)}"
-    assert sizes == {"small", "large"}, (
-        "both primer sizes should be exercised by at least one cartridge"
+    assert sizes == set(PRIMERS), (
+        f"unused primer sizes {set(PRIMERS) - sizes}, "
+        f"unknown primer sizes {sizes - set(PRIMERS)}"
     )
 
 

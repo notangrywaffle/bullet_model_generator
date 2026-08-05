@@ -8,6 +8,8 @@
     9x19_round_fmj_lod0.obj
     9x19_headstamp_lc-12.png
     primer_small_lod0.obj
+    12ga_payload_00buck_lod0.obj
+    12ga_wad_00buck_lod0.obj
 
 This module is deliberately pure: explicit fields in, string out, no filesystem
 access and no reliance on anything else in the package. Keep it that way.
@@ -49,12 +51,37 @@ PART_CASE = "case"
 PART_PROJECTILE = "projectile"
 PART_PRIMER = "primer"
 PART_ROUND = "round"
+#: A shotshell's payload -- buckshot, a slug, a flare, a bean bag -- and the
+#: plastic wad that carries it. Separate parts rather than material regions of
+#: the round, because they really are separate objects: a fired shell leaves the
+#: wad on the ground and sends the payload downrange.
+PART_PAYLOAD = "payload"
+PART_WAD = "wad"
 
-PARTS = (PART_CASE, PART_PROJECTILE, PART_PRIMER, PART_ROUND)
+PARTS = (
+    PART_CASE,
+    PART_PROJECTILE,
+    PART_PRIMER,
+    PART_ROUND,
+    PART_PAYLOAD,
+    PART_WAD,
+)
 
 #: Parts that take a projectile type. A case is identical whatever is loaded
 #: into it, so it never carries one.
-PARTS_WITH_PROJECTILE_TYPE = (PART_PROJECTILE, PART_ROUND)
+#:
+#: On a shotshell the third field holds a PAYLOAD slug rather than a projectile
+#: type -- `12ga_payload_00buck_lod0`. They share the field position rather than
+#: getting one each, because `ModelName.parse` reads fields by position and a
+#: fourth optional field would make the count ambiguous. The registry a slug
+#: belongs to follows from the cartridge's construction, which the caller
+#: already knows.
+PARTS_WITH_PROJECTILE_TYPE = (
+    PART_PROJECTILE,
+    PART_ROUND,
+    PART_PAYLOAD,
+    PART_WAD,
+)
 
 #: Parts that can be spent. A fired *round* does not exist as an object --
 #: firing is precisely what separates the case from the projectile.
@@ -77,6 +104,7 @@ LODS = (LOD_HIGH, LOD_LOW)
 
 FIRED_SUFFIX = "fired"
 HEADSTAMP_PART = "headstamp"
+MARKING_PART = "marking"
 
 # Lowercase alphanumerics, hyphen-separated. Permits `9x19`, `30-06`, `fmj`,
 # `lc-12`; rejects uppercase (macOS is case-insensitive, Linux is not), spaces,
@@ -263,3 +291,19 @@ def headstamp_filename(
         raise NamingError(f"unknown map kind {kind!r}, expected one of {MAP_KINDS}")
     suffix = "" if kind == MAP_HEIGHT else f"_{kind}"
     return f"{cartridge}_{HEADSTAMP_PART}_{stamp}{suffix}.{ext.lstrip('.')}"
+
+
+def marking_filename(cartridge: str, stamp: str, ext: str = "png") -> str:
+    """Name a body marking map.
+
+    The same shape as `headstamp_filename` and for the same reasons: it carries
+    a variant but no LOD, because one map serves both poly levels.
+
+    Only one map rather than a height/normal pair, because print is not
+    impressed into the plastic -- it is ink of a different colour lying on it,
+    so there is no relief to derive a normal from. That is the one place this
+    project stores albedo, and `markings.py` says why.
+    """
+    validate_slug(cartridge, field="cartridge")
+    validate_slug(stamp, field="stamp")
+    return f"{cartridge}_{MARKING_PART}_{stamp}.{ext.lstrip('.')}"

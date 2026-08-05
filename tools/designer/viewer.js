@@ -8,8 +8,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { OBJLoader } from './vendor/OBJLoader.js';
+import { bindMaterials } from './meshes.js';
 
 const CASE_HEAD = 'case-head';
+// Two plastic regions, not one. `hull-print` is the band down the outside of
+// the tube and the only thing the marking map may touch; `hull-body` is the
+// rest of the same plastic -- the mouth, the inside wall, the crimp -- which
+// shares its colour and takes no map.
+const HULL_BODY = 'hull-body';
+const HULL_PRINT = 'hull-print';
 const loader = new OBJLoader();
 const cache = new Map();
 
@@ -41,6 +48,7 @@ export class Viewer {
     this.palette = {};
     this.stampTexture = null;
     this.normalTexture = null;
+    this.markingTexture = null;
 
     this.#resize();
     new ResizeObserver(() => this.#resize()).observe(canvas.parentElement);
@@ -117,12 +125,23 @@ export class Viewer {
     this.camera.updateProjectionMatrix();
   }
 
-  setTextures(heightCanvas, normalCanvas) {
+  setTextures(heightCanvas, normalCanvas, markingCanvas) {
     this.stampTexture = new THREE.CanvasTexture(heightCanvas);
     this.normalTexture = new THREE.CanvasTexture(normalCanvas);
     for (const texture of [this.stampTexture, this.normalTexture]) {
+      // Height and normal are data, not colour, so they must not be decoded
+      // as sRGB.
       texture.colorSpace = THREE.NoColorSpace;
       texture.anisotropy = 8;
+    }
+    if (markingCanvas) {
+      this.markingTexture = new THREE.CanvasTexture(markingCanvas);
+      // This one IS colour, so it does get decoded. The band's v runs from the
+      // brass upward, and OBJ puts v = 0 at the bottom of the image, so the
+      // texture is flipped to match the convention Pillow writes with.
+      this.markingTexture.colorSpace = THREE.SRGBColorSpace;
+      this.markingTexture.anisotropy = 8;
+      this.markingTexture.flipY = true;
     }
   }
 
@@ -131,11 +150,17 @@ export class Viewer {
   refreshStamp() {
     if (this.stampTexture) this.stampTexture.needsUpdate = true;
     if (this.normalTexture) this.normalTexture.needsUpdate = true;
+    if (this.markingTexture) this.markingTexture.needsUpdate = true;
   }
 
   setPalette(palette) {
     this.palette = palette;
     for (const [name, material] of this.materials) {
+      // The printed band takes its colour from its map, which is redrawn on a
+      // finish change anyway. Writing the palette colour over the white here
+      // would undo it on the first swap, so the bug would come back the moment
+      // anyone touched the finish selector rather than on load.
+      if (name === HULL_PRINT) continue;
       const hex = palette[name];
       if (hex) material.color.set(hex);
     }
@@ -158,8 +183,10 @@ export class Viewer {
 
     model.traverse((child) => {
       if (!child.isMesh) return;
-      const list = Array.isArray(child.material) ? child.material : [child.material];
-      child.material = list.map((source) => this.#materialFor(source.name));
+      // Array-ness is preserved rather than normalised, and `meshes.js` says
+      // why at length: an array material on a mesh with no geometry groups is
+      // never drawn at all.
+      bindMaterials(child, (name) => this.#materialFor(name));
     });
 
     this.root.add(model);
@@ -173,10 +200,21 @@ export class Viewer {
     if (this.materials.has(name)) return this.materials.get(name);
 
     const isHead = name === CASE_HEAD;
+    // A shotshell hull is printed, not impressed, so its map is colour rather
+    // than relief -- and it replaces the diffuse value outright, which is why
+    // the map carries the plastic colour as well as the ink.
+    const isPrint = name === HULL_PRINT;
+    const isPlastic = isPrint || name === HULL_BODY;
     const material = new THREE.MeshStandardMaterial({
-      color: this.palette[name] || 0xb78c3d,
-      metalness: 0.85,
-      roughness: 0.34,
+      // White under the marking map. three.js multiplies `color` by `map`, and
+      // the map already carries the plastic colour -- so taking the hull colour
+      // from the palette here would square it, giving a hull much darker than
+      // the finish and white ink that comes out as a tint of it.
+      color: isPrint ? 0xffffff : this.palette[name] || 0xb78c3d,
+      map: isPrint ? this.markingTexture : null,
+      // Plastic is neither metallic nor polished; brass is both.
+      metalness: isPlastic ? 0.0 : 0.85,
+      roughness: isPlastic ? 0.55 : 0.34,
       envMapIntensity: 1.15,
       // The stamp is impressed a tenth of a millimetre or so. That never
       // breaks the silhouette, so it is entirely a normal map -- no geometry,

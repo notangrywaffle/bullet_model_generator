@@ -14,6 +14,8 @@ from bulletgen.cli import main
 from bulletgen.obj import MM_TO_UNITS, read_obj_bounds, write_obj
 from bulletgen.specs.loader import load_cartridges, load_primers, load_projectile_types
 
+from .loads import assemble, representative
+
 CARTRIDGES = load_cartridges()
 PRIMERS = load_primers()
 TYPES = load_projectile_types()
@@ -38,7 +40,7 @@ def test_exported_case_is_in_metres_not_millimetres(tmp_path, slug):
 @pytest.mark.parametrize("slug", CARTRIDGE_IDS)
 def test_exported_round_matches_published_overall_length(tmp_path, slug):
     spec = CARTRIDGES[slug]
-    model = build_round(spec, PRIMERS.get(spec.primer), TYPES["fmj"], 0)
+    model = assemble(slug, 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 
@@ -50,7 +52,7 @@ def test_exported_round_matches_published_overall_length(tmp_path, slug):
 
 def test_round_keeps_its_parts_as_separate_groups(tmp_path):
     spec = CARTRIDGES["9x19"]
-    model = build_round(spec, PRIMERS.get(spec.primer), TYPES["fmj"], 0)
+    model = build_round(spec, PRIMERS.get(spec.primer), TYPES[representative("9x19")], 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 
@@ -68,7 +70,7 @@ def test_round_keeps_its_parts_as_separate_groups(tmp_path):
 
 def test_mtl_is_written_alongside_and_referenced(tmp_path):
     spec = CARTRIDGES["9x19"]
-    model = build_round(spec, PRIMERS.get(spec.primer), TYPES["fmj"], 0)
+    model = build_round(spec, PRIMERS.get(spec.primer), TYPES[representative("9x19")], 0)
     path = os.path.join(tmp_path, model.name.filename())
     write_obj(path, model.meshes)
 

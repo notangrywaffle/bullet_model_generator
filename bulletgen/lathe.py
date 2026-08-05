@@ -27,7 +27,7 @@ import math
 from typing import List, Optional, Tuple
 
 from .mesh import Face, Mesh
-from .profile import DETAIL_BASE, DETAIL_HIGH, UV_CAP, Profile, prepare
+from .profile import DETAIL_BASE, DETAIL_HIGH, UV_BAND, UV_CAP, Profile, prepare
 
 #: Profile corners meeting at more than this angle get split normals.
 DEFAULT_SHARP_ANGLE_DEG = 30.0
@@ -40,6 +40,43 @@ LOD_SETTINGS = {
     0: {"segments": 64, "fillet_segments": 3, "max_detail": DETAIL_HIGH},
     1: {"segments": 16, "fillet_segments": 0, "max_detail": DETAIL_BASE},
 }
+
+
+def _band_spans(uv_modes, cumulative) -> dict:
+    """Where each `UV_BAND` edge sits within its own run.
+
+    Returned as `edge -> (offset of the edge's start, edge length, run total)`,
+    which is enough to place either end of the edge on a 0..1 scale along the
+    band alone.
+
+    Offsets are accumulated by walking rather than subtracted from `cumulative`,
+    because the profile is a closed loop and a run may wrap past the end of it.
+    Rotating which point a profile starts at must not change its UVs.
+    """
+    n = len(uv_modes)
+    band = [i for i in range(n) if uv_modes[i] == UV_BAND]
+    if not band:
+        return {}
+
+    lengths = [cumulative[i + 1] - cumulative[i] for i in range(n)]
+    # Start after a non-band edge so walking forward never begins mid-run. If
+    # every edge is a band there is nothing to wrap around and index 0 will do.
+    first = next((i for i in range(n) if uv_modes[i] != UV_BAND), 0)
+
+    spans, run = {}, []
+    for step in range(n + 1):
+        i = (first + step) % n
+        if step < n and uv_modes[i] == UV_BAND:
+            run.append(i)
+            continue
+        if run:
+            total = sum(lengths[e] for e in run) or 1e-12
+            offset = 0.0
+            for edge in run:
+                spans[edge] = (offset, lengths[edge], total)
+                offset += lengths[edge]
+            run = []
+    return spans
 
 
 def _edge_normals(points) -> List[Tuple[float, float]]:
@@ -125,6 +162,23 @@ def revolve(
     # texture seam and not a shading crease. The case head runs into the rim
     # through a fillet, so without this it would be smooth, share vertices, and
     # have nowhere to put a second set of UVs.
+    spans = _band_spans(uv_modes, cumulative)
+
+    def v_for(i: int, edge: int) -> float:
+        """How far along its unwrap point `i` sits, coming in on `edge`.
+
+        Cylindrical v runs over the whole closed profile; a band's runs over
+        the band alone. A point is the start of its own edge and the end of the
+        previous one, which is why the edge has to be named -- at the join
+        between a band and its neighbour, the same point is at v = 1 on one
+        side and somewhere else entirely on the other.
+        """
+        if uv_modes[edge] != UV_BAND:
+            return cumulative[i] / total_length
+        offset, edge_length, run_total = spans[edge]
+        at_end = i != edge
+        return (offset + (edge_length if at_end else 0.0)) / run_total
+
     rows: List[dict] = []
     row_for: dict = {}
     for i, point in enumerate(points):
@@ -132,7 +186,6 @@ def revolve(
         this_edge = i
         pn = edge_normals[prev_edge]
         tn = edge_normals[this_edge]
-        v = cumulative[i] / total_length
         prev_uv, this_uv = uv_modes[prev_edge], uv_modes[this_edge]
 
         ar, az = pn[0] + tn[0], pn[1] + tn[1]
@@ -152,7 +205,7 @@ def revolve(
                         "r": point.r,
                         "z": point.z,
                         "n": normal,
-                        "v": v,
+                        "v": v_for(i, edge),
                         "uv": uv_mode,
                         "flip": _cap_flip(edge_normals[edge]),
                     }
@@ -164,7 +217,7 @@ def revolve(
                     "r": point.r,
                     "z": point.z,
                     "n": averaged,
-                    "v": v,
+                    "v": v_for(i, this_edge),
                     "uv": this_uv,
                     "flip": _cap_flip(edge_normals[this_edge]),
                 }

@@ -110,6 +110,53 @@ def merge(meshes: Sequence[Mesh], name: str = "") -> Mesh:
     return out
 
 
+def smooth_normals(mesh: Mesh, tolerance: float = 1e-5) -> List[Vec3]:
+    """Per-vertex normals, from area-weighted face normals.
+
+    The lathe computes its normals from the profile, which is both cheaper and
+    sharper -- it knows which edges are creases. Meshes that are *not* surfaces
+    of revolution have no profile to ask, so they get this instead: the star
+    crimp and the shot pellets.
+
+    Accumulated over **welded** positions, for the same reason every topology
+    check here is: a generator that duplicates the seam column so the UVs can
+    reach u = 1 would otherwise give the two coincident columns different
+    normals, and a lighting seam would appear straight up the model.
+    """
+    weld = weld_map(mesh, tolerance)
+    accumulated: Dict[int, List[float]] = {}
+    for face in mesh.faces:
+        for a, b, c in _fan(face.indices):
+            ax, ay, az = mesh.vertices[a]
+            bx, by, bz = mesh.vertices[b]
+            cx, cy, cz = mesh.vertices[c]
+            ux, uy, uz = bx - ax, by - ay, bz - az
+            vx, vy, vz = cx - ax, cy - ay, cz - az
+            # Not normalised: the cross product's length is twice the triangle's
+            # area, which is exactly the weighting wanted.
+            nx = uy * vz - uz * vy
+            ny = uz * vx - ux * vz
+            nz = ux * vy - uy * vx
+            for index in face.indices:
+                slot = accumulated.setdefault(weld[index], [0.0, 0.0, 0.0])
+                slot[0] += nx
+                slot[1] += ny
+                slot[2] += nz
+
+    out: List[Vec3] = []
+    for index in range(len(mesh.vertices)):
+        nx, ny, nz = accumulated.get(weld[index], [0.0, 0.0, 1.0])
+        length = math.sqrt(nx * nx + ny * ny + nz * nz)
+        out.append((nx / length, ny / length, nz / length) if length > 1e-12 else (0.0, 0.0, 1.0))
+    return out
+
+
+def _fan(indices: Sequence[int]) -> List[Tuple[int, int, int]]:
+    return [
+        (indices[0], indices[i], indices[i + 1]) for i in range(1, len(indices) - 1)
+    ]
+
+
 # -- validation -----------------------------------------------------------
 
 

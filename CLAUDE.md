@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Geometry and headstamps are both implemented: cases, primers, projectiles and assembled rounds at two LODs, plus headstamp height and normal maps, plus a live customisation tool that also builds as a static site. Fired cases are specified but not generated.
+Geometry and textures are implemented: cases, primers, projectiles and assembled rounds at two LODs, plus headstamp height and normal maps, plus a live customisation tool that also builds as a static site. Twenty-five cartridges across **two case archetypes** -- drawn metallic cases, and 12-gauge shotshells with hulls, wads, payloads and crimps. Fired cases are specified but not generated.
 
 Blender is not installed on this machine, so nothing here has been visually confirmed. Correctness is asserted headlessly instead; see **Verification** below.
 
@@ -36,7 +36,8 @@ The suite runs without Blender, which is the point. The load-bearing checks:
 - **Winding** — signed volume positive, so nothing exports inside-out.
 - **LOD shape stability** — lod1 volume within 5% of lod0. This exists because it caught a real bug: the bottleneck case's interior neck and shoulder were marked as high-detail, so lod1 dropped them and replaced the powder cavity with a plain cone. Only fillets may be `DETAIL_HIGH`; structural points must not be.
 
-A useful informal check, not automated: multiply `signed_volume` by the material density and compare against real brass or bullet weights. A 9×19 case comes out at 3.90 g against ~4.0 g actual. This is what revealed the projectile lengths were wrong.
+- **Density** — multiply `signed_volume` by the material density and compare against what the real bullet weighs. This used to be a note saying "do it by hand"; it is now `tests/test_density.py`, because `projectile_length` is fitted rather than published and a fitted number with nothing checking it drifts. The two figures it was fitted to — `projectile_nominal_grains` and `projectile_density_g_cm3` — live in the spec table rather than in a comment, which is the whole reason it can be a test. It also catches the subtler failure: a length that matches the mass but not the *real bullet*, which means the density assumption is wrong. .50 BMG is the clearest case — at the usual 10.75 the modelled M33 came out a full calibre short, because M33 has a steel core and weighs what steel weighs. At 7.87 it lands within 0.2% of the real 58.7 mm.
+- **Load applicability** — the sweeps read `manifest.toml` rather than taking the cross product of every cartridge against every load. Merely wasteful while everything was a metallic centrefire round; a test failure now that the set contains buckshot and 12-gauges. `tests/loads.py` owns that, and `tests/test_variants.py` asserts every cartridge in the spec table is actually built and claimed by a manufacturer — two silent gaps that meet there, neither of which raises anything on its own.
 
 Final confirmation is manual and belongs to the user: import `9x19_round_fmj_lod0.obj` and check it looks like a 9mm round and measures 29.69 mm.
 
@@ -72,11 +73,16 @@ Export format is OBJ, with an accompanying MTL and a small number of texture map
 9x19_headstamp_federal_normal.png   derived
 primer_small_lod0.obj               shared across cartridges
 30-06_case_lod0_fired.obj
+
+12ga_case_federal-shell_lod0.obj    hull and crimp, as two groups
+12ga_payload_00buck_lod0.obj        the load; the third field is a payload here
+12ga_wad_00buck_lod0.obj            the shot cup that carries it
+12ga_marking_federal-shell.png      printed down the side of the hull; no LOD
 ```
 
-Part values are `case`, `projectile`, `primer` and `round`. `bulletgen/naming.py` is the single source of truth and is deliberately pure — explicit fields in, string out, no filesystem access. It is **not** mirrored in JavaScript; the designer reads names it produced. Only `validate_slug` is mirrored, because the designer must reject a slug the visitor typed.
+Part values are `case`, `projectile`, `primer`, `round`, `payload` and `wad`. The last two are a shotshell's: they are separate parts rather than material regions of the round because they really are separate objects — a fired shell leaves the wad on the ground and sends the payload downrange. `bulletgen/naming.py` is the single source of truth and is deliberately pure — explicit fields in, string out, no filesystem access. It is **not** mirrored in JavaScript; the designer reads names it produced. Only `validate_slug` is mirrored, because the designer must reject a slug the visitor typed.
 
-**Primers are the one exception to cartridge-first naming.** Primer dimensions are standardised (small is .175″, large is .210″ across all centrefire cartridges), so a primer model is keyed by size and shared by every cartridge that takes it. The first field is the part rather than a cartridge slug, and there are two primer models rather than one per calibre. Pistol and rifle primers of a given size differ by well under 0.2 mm, which is invisible at this scale. `fired` will apply to primers as well as cases once spent variants land — a struck primer is dented. Rimfire cartridges have no primer at all, so a spec may legitimately declare `primer = "none"`.
+**Primers are the one exception to cartridge-first naming.** Primer dimensions are largely standardised (small is .175″, large is .210″ across all centrefire cartridges), so a primer model is keyed by size and shared by every cartridge that takes it. The first field is the part rather than a cartridge slug, and there is one model per size rather than one per calibre. Four sizes ship: `small` and `large` are the standardised pair, and two are genuinely different objects rather than size variants -- `bmg` is the .50 BMG's arsenal primer, nearly twice a large rifle one, and `209` is a shotshell battery cup, which is a cup inside a cup and so a different *shape*. Pistol and rifle primers of a given size differ by well under 0.2 mm, which is invisible at this scale. `fired` will apply to primers as well as cases once spent variants land — a struck primer is dented. Rimfire cartridges have no primer at all, so a spec may legitimately declare `primer = "none"`.
 
 Rules, each of which exists for a reason:
 
@@ -89,10 +95,10 @@ Rules, each of which exists for a reason:
 
 Field presence is determined by the part, so the varying field count is unambiguous:
 
-- `projectile-type` appears on `projectile` and `round`, never on `case` — the case is identical whatever is loaded into it.
+- `projectile-type` appears on `projectile`, `round`, `payload` and `wad`, never on `case` — the case is identical whatever is loaded into it. **On a shotshell that field holds a payload slug** (`12ga_payload_00buck_lod0`) rather than a projectile type. They share the position rather than getting one each, because `ModelName.parse` reads fields by position and a fourth optional field would make the count ambiguous; which registry a slug belongs to follows from the cartridge's construction, which the caller already knows.
 - `variant` appears on `case` and `round`, the two parts that carry case geometry. Never on `projectile` or `primer`, which are shared across variants — that sharing is the point, since it avoids duplicating identical meshes.
 - `fired` appears only on `case` and `primer`. A fired round does not exist as an object: firing is what separates the two.
-- The headstamp map carries a variant but **no LOD** — one map serves both poly levels, which is a consequence of doing the stamp as a texture. Do not generate per-LOD duplicates. The height map takes the bare name because it is canonical; the derived normal is suffixed `_normal`.
+- The headstamp map carries a variant but **no LOD** — one map serves both poly levels, which is a consequence of doing the stamp as a texture. Do not generate per-LOD duplicates. The height map takes the bare name because it is canonical; the derived normal is suffixed `_normal`. The hull marking map (`12ga_marking_federal-shell.png`) follows the same rule and is a single map rather than a pair, because print has no relief to derive a normal from.
 
 The field is `headstamp`, not `head`. In cartridge terms the *head* is the base of the case, but "head" colloquially suggests the pointy end, and the pointy end is the projectile — which has its own type axis. Keeping the full word removes the ambiguity.
 
@@ -115,6 +121,15 @@ Practical constraints on this:
 - **Generating the map needs no heavy dependency.** Draw the headstamp text into a height mask with Pillow. If a baked normal map is needed as well for a target that cannot derive one in-shader, a Sobel gradient over the height with numpy produces it.
 - OBJ/MTL has no slot for a bare height map. Wire it through `bump` (or ship a derived normal via `norm`) so a plain Blender import still shows the stamp; the single-channel height remains the source of truth for the game engine.
 
+**Print on a hull is the exception, and it is albedo.** That rule above is about an *impressed* headstamp, and it is right about one: the brass is uniform, the letters read darker only because they are recessed, and there is no colour to store. Print is not impressed. The brand and gauge down the side of a shotshell hull are ink of a different colour lying on the plastic; they do not deform it, and a height map of them would be flat. So `markings.py` writes colour, through `map_Kd`, and it is the only thing in the project that does.
+
+Four consequences, all of which are the cost of that. The first two are about which faces the map may touch, and both were found by looking at a shell rather than at a test:
+
+- **The printed band is its own material, `hull-print`.** `hull-body` is the same plastic everywhere else — the mouth, the inside wall, the crimp — and the split mirrors `case-body` / `case-head` exactly: the body is one flat colour and one region carries a map. It has to be two names rather than a UV range, because `map_Kd` applies to a whole material. While they shared a name, a profile point's material tag applying *forward* meant the print ran over the mouth rim and all the way down the bore, sampling the texture with UVs that never meant anything.
+- **The material under a `map_Kd` is written white.** Renderers disagree about whether the map replaces the diffuse value or multiplies it, and since the map already carries the plastic colour, one that multiplies gives the hull colour *squared* — a shell far darker than its finish, with white ink coming out as a muddy tint of it. White makes both readings agree. The same applies in the viewer, where three.js multiplies `color` by `map`.
+- **The map carries the hull colour as well as the ink**, because `map_Kd` replaces a material's diffuse value rather than tinting it. A marking map therefore belongs to a *finish* as well as a variant — fine, since a variant chooses a finish, but it means these cannot be shared the way geometry is.
+- **The band needs its own UV run.** Cylindrical `v` is distance around the whole closed profile, which continues over the mouth, down the inside wall and through the primer pocket — so the printed outside of a hull gets about a quarter of it, and how big a quarter depends on the cartridge and even on which crimp it has. `UV_BAND` renormalises `v` across the contiguous run that shares the mode, so the printed tube fills 0..1 on its own.
+
 Vertex colours are still the right tool for one thing: **soot discolouration on fired cases**, which is a genuine smooth gradient that flat materials cannot express. Fired cases are in scope, so this is needed — it is the only place in the pipeline that writes vertex colours.
 
 Note that the OBJ vertex-colour extension (`v x y z r g b`) is non-standard, unlike the MTL texture references used elsewhere. Verify it survives import into the Blender version actually in use before relying on it for soot; a per-material split into clean and sooted regions is the fallback if it does not.
@@ -126,7 +141,7 @@ Keeping these apart is what lets one filename field mean two things without ambi
 - **Delivery** (`exported_models/`) — keyed by **variant** (a manufacturer), fully resolved: one groove style, one finish, one headstamp, with the maps rendered and wired into the MTL. This is what goes into the game.
 - **Preview** (`exported_models/preview/`) — keyed by **groove style**, neutral materials, no baked textures. The designer applies stamp, normal map and finish live, so only geometry needs prebuilding. Without that split the preview set would multiply by every knob rather than the one that changes geometry.
 
-A **variant** binds what a real manufacturer decides: groove style, finish and headstamp together. They live in `manifest.toml` rather than `bulletgen/specs/`, because they are project configuration — which ammunition this game wants — not reference data about how cartridges are dimensioned.
+A **variant** binds what a real manufacturer decides: groove style, finish, headstamp and hull markings together. It may also scope itself to certain *loads* as well as certain cartridges, which exists because of shotshells: hull colour follows the load rather than the maker — orange is a flare, blue is less-lethal, near enough universally, so that nobody chambers the wrong one in the dark — but colour reaches the model through the finish, and the finish belongs to the variant. Without the scope, a red birdshot variant would also emit a red flare. They live in `manifest.toml` rather than `bulletgen/specs/`, because they are project configuration — which ammunition this game wants — not reference data about how cartridges are dimensioned.
 
 ## Interfaces
 
@@ -143,20 +158,25 @@ This narrows an earlier decision rather than reversing it wholesale. A web front
 Mechanics worth knowing:
 
 - **A server is needed**, because `fetch()` from `file://` is blocked. The "no server" goal softens to "no backend logic", with one exception: a localhost POST that appends a variant to the manifest and renders its maps. That write-back is why it is a `bulletgen` subcommand rather than a bare `http.server`. It appends rather than rewrites, so the manifest keeps its hand-authored comments and its diffs stay readable. It is also the **only** thing the local server does that the static build cannot.
+- **The preview server sends `Cache-Control: no-store`.** The loop this exists for is tweak → regenerate → look, and `SimpleHTTPRequestHandler` sends `Last-Modified` with no cache directive, which lets a browser hold a bundle zip across a rebuild on its own heuristics. That failure is invisible in the worst way — the page is fine, the zip is fine on disk, and the model on screen is simply an old one, so you go looking for a bug in geometry that was already fixed. Nothing is traded away by refusing on localhost. A static host is the opposite case and gets no such header.
 - **three.js is vendored** under `tools/designer/vendor/`, resolved through an import map. No build step, no CDN.
+- **A mesh's `material` must keep its shape — array or single — and `meshes.js` owns that.** three.js draws an array material by iterating `geometry.groups`, one call per group, and draws a single material outright; `OBJLoader` only calls `addGroup` when a mesh has more than one material. So normalising a lone material into a one-element array gives "array material, zero groups": valid geometry, valid material, in the scene, never drawn, and *nothing* logged. That was 1472 of 3584 meshes — the star crimp, the shot cup, the payload, and the primer on every metallic cartridge, which went unnoticed because a primer sits in its pocket where the case hides it. `tests/test_viewer_meshes.py` asserts the draw-call count is non-zero rather than trusting the rule to stay obvious.
 - **The stamp is a `CanvasTexture`**, redrawn per keystroke; the normal map is a second canvas running the same Sobel as the Python side, so the preview shows real embossing rather than a flat decal.
 - **Material colours are served from the palette** via the catalogue rather than duplicated in JS. MTL *text* is baked by Python into each bundle, so there is no JS material table at all.
 - **Every URL in the designer is relative.** Absolute paths work under the local server and silently break a static host serving under a subpath. `tests/test_site.py` guards this.
 
 **The drift risk is real and now tested.** `tools/designer/stamp.js` and `bulletgen/stamp.py` are two implementations of one layout, and the user designs against the JS one. Pillow and canvas will always rasterise text slightly differently — that is survivable. Disagreeing about *where* things go is not. So the placement arithmetic is extracted on both sides (`layout_of` / `layoutOf`) and diffed directly in `tests/test_stamp_parity.py`, which runs the JS under node. Python remains authoritative; a visible difference is a bug in the designer.
 
-There are exactly three JavaScript mirrors of Python behaviour, and each is parity-tested under node by that same harness. Do not add a fourth without a reason that survives the question "could Python bake this instead?":
+There are exactly four JavaScript mirrors of Python behaviour, and each is parity-tested under node by that same harness. Do not add a fifth without a reason that survives the question "could Python bake this instead?":
 
 | JS | Python | Why it must exist |
 |---|---|---|
 | `stamp.js` `layoutOf` | `stamp.py` `layout_of` | The stamp is redrawn per keystroke |
 | `manifest.js` `toTomlBlock` | `variants.py` `to_toml_block` | The block describes unsaved UI state |
 | `manifest.js` `validateSlug` | `naming.py` `validate_slug` | The visitor types the slug |
+| `markings.js` `layoutOf` / `mapSize` | `markings.py` `layout_of` / `map_size` | The hull marking is redrawn per keystroke |
+
+The fourth earned its place on the same test as the first: the visitor types the text, so it has to redraw as they type, and Python cannot bake something that does not exist yet. `mapSize` is mirrored as well as the layout because the marking texture is sized from the band's proportions rather than being square, and a browser that guessed a different size would place every line correctly on a canvas of the wrong shape. Adding it immediately caught a real divergence: Python's `round` rounds halves to even and JavaScript's `Math.round` rounds them up, and a three-line block on a 384-pixel band lands on exactly that half. `markings._round_half_up` exists because of it.
 
 **The one place Python is no longer authoritative** is the headstamp maps inside a zip downloaded from the static site: those are the browser's canvases, because the requirement is that the download match what is on screen. To keep the two rasterisers from diverging visibly, one font (Liberation Sans Bold) is vendored and placed first in *both* `stamp.py`'s `FONT_CANDIDATES` and `stamp.js`'s `FONT_STACK`, so the difference is antialiasing rather than letterforms. `bulletgen` itself still renders its maps with Pillow, and those remain the ones that ship in the delivery set.
 
@@ -192,7 +212,7 @@ The two modes differ in exactly one JSON literal and zero URLs: `catalogue.json`
 
 **A hosting limit, not a format one.** dollama refuses a whole-file GET above roughly 2.5 MB with a 413 and the advice "request a byte range" — advice which does not work, because ranged requests are refused too. Measured against the live host: 2.5 MB served, 3.0 MB did not.
 
-The complete delivery set used to be one 39 MB `bulletgen-all.zip`, which meant the "download everything" button on the deployed site had never once worked, and nothing said so. It now goes out as ~70 pieces under `models/full/`, split along the lines the set already has — a case, its rounds and its headstamps belong to one manufacturer; projectiles are shared across a cartridge's variants; primers across everything. Per-*cartridge* is the obvious first split and it is not enough: nine of fifteen come out over the limit.
+The complete delivery set used to be one 39 MB `bulletgen-all.zip`, which meant the "download everything" button on the deployed site had never once worked, and nothing said so. It now goes out as ~70 pieces under `models/full/`, split along the lines the set already has — a case, its rounds and its headstamps belong to one manufacturer; projectiles are shared across a cartridge's variants; primers across everything. Per-*cartridge* is the obvious first split and it is not enough: most come out over the limit.
 
 Two things keep this from recurring:
 
@@ -217,7 +237,7 @@ Case geometry falls into a handful of families, and the profile generator needs 
 - **Rimmed** — .38 Special, .357 Magnum, .22 LR: a flange at the head wider than the body. Also **rimmed bottleneck**, 7.62×54mmR, which is both.
 - **Semi-rimmed** — 6.5×50 Arisaka: a small rim standing proud of the body *and* an extractor groove beneath it.
 - **Rebated rim** — 5.7×28, .50 Beowulf: rim narrower than the body.
-- **Belted** — .300 Win Mag: a raised band just forward of the extractor groove. The one still unimplemented.
+- **Belted** — .300 Win Mag and .458 Win Mag: a raised band at rim diameter sitting just forward of the extractor groove, which the case headspaces on. It is its own `rim` value rather than `proud`, because the claim carries obligations a number alone cannot: the groove is still there and still extracting, and a spec saying `belted` must actually carry a `belt_diameter` or it would build a perfectly good rimless case and be silently the wrong cartridge.
 
 **A family is not an atom.** It resolves to three independent things, and the geometry branches on those rather than on the family name — otherwise the list becomes a cross product and every new combination is a new special case:
 
@@ -225,11 +245,25 @@ Case geometry falls into a handful of families, and the profile generator needs 
 |---|---|---|
 | head | grooved / flanged | whether there is an extractor groove or a flange |
 | body | straight / bottleneck | whether there is a shoulder |
-| rim | level / proud / rebated | where the rim sits relative to the base |
+| rim | level / proud / rebated / belted | where the rim sits relative to the base |
 
 Rimless, semi-rimmed and rebated all share the *grooved* head shape and differ only in that third column — which is a number, not a shape. That is why the family label still has to be declared and validated: a mislabelled spec would build a perfectly good model of the wrong cartridge, and only the label catches it. `RIM_TOLERANCE` is the line between "a rimless rim is drawn a hair proud of the body" (9×19 is 9.96 on a 9.93 base) and "this cartridge has an actual rim".
 
-The one place this leaks into the rest of the code is that **the widest point of a case is not always its rim** — on a rebated case it is the body. Both `_sanity_check` and the dimensional tests allow for that.
+The one place this leaks into the rest of the code is that **the widest point of a case is not always its rim** — on a rebated case it is the body, and on a belted one it can be the belt. The rule lives on the spec as `CartridgeSpec.widest_diameter`, so `cases.sanity_check` and the two dimensional tests cannot drift apart from it.
+
+### Construction: the fourth axis
+
+**The three columns above describe a drawn metallic case, and they describe every one of them.** A shotshell is not a variation on that. It is a plastic tube pressed into a brass head, with a base wad plugging the bottom and a folded crimp closing the top over a payload that is not a projectile. None of the three columns has an answer for it, and stretching one to fit would have meant a family label that no longer meant what it says.
+
+So `construction` is a fourth, orthogonal axis — `metallic` or `shotshell` — and a 12-gauge still declares `family = "rimmed"`, which is dimensionally true: its rim stands 8% proud of its head. That keeps the head shape, the groove styles and the rim validation working on it exactly as they do on a .38 Special. What changes is which dimensions exist and how the walls are drawn, and both live in `bulletgen/shotshell.py` rather than branching `cases.py`.
+
+Three things follow, each of which is a real departure rather than a detail:
+
+- **The crimp is not a surface of revolution.** A six-fold star crimp is generated directly as a closed mesh in `bulletgen/crimp.py` and merged as its own `o` group, the way the primer and the projectile already are. Two independently closed shells merged still satisfy the watertight check, so nothing has to be welded. This is the same shape of problem the headstamp has — the feature that identifies the object at a glance is the one the lathe cannot make — and it gets the *opposite* answer, because a stamp is a tenth of a millimetre deep and a crimp is the silhouette. A **roll** crimp is a revolve and stays in the profile; slugs and flares really are roll-crimped, so that is not a shortcut.
+- **A payload is not a projectile.** `specs/payloads.toml` is a separate table for the same reason a projectile type is separate from a cartridge: every field on a projectile type — ogive, meplat, boat tail, heel — assumes one solid thing seated in a case mouth, and buckshot is nine loose spheres. Payloads declare a `form`: `lathe` (an ordinary revolve), `column` (a cylinder standing in for shot too fine to draw), or `pellets` (N spheres, the only other thing here that is not a revolve). They share the manifest key and the filename field with projectile types, and `loader.load_loads` merges the two registries and asserts they never collide — which registry a slug came from follows from the cartridge.
+- **Parts that touch must not be coincident.** The hull, the crimp, the wad and the payload are separate closed meshes merged into one round, and `weld_map` treats coincident vertices as one — so a cap sitting exactly on the mouth of the tube turns their shared ring into an edge with four faces, and the watertight check is right to object. Real parts have clearance, so the model has some too: `payloads.SEAT_CLEARANCE` and `crimp.CLEARANCE` exist for that and nothing else.
+
+**Low-poly pellets are scaled to preserve volume.** An inscribed polyhedron always holds less than the sphere it approximates, and at lod1 segment counts it holds about a fifth less — enough to fail the 5% LOD volume check on buckshot alone. Scaling the radius by the cube root of the deficit makes the two levels hold the same volume by construction. The same arithmetic explains why shotshells lathe at 48/18 segments rather than the usual 64/16: a 12-gon holds 95.5% of its circle, which on a solid cap like the crimp is a 4.4% volume drop from tessellation alone.
 
 ### Projectile types
 

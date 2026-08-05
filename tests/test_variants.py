@@ -20,6 +20,8 @@ from bulletgen.variants import (
     to_toml_block,
 )
 
+from .loads import LOADS
+
 MANIFEST = "manifest.toml"
 CARTRIDGES = load_cartridges()
 PRIMERS = load_primers()
@@ -32,6 +34,30 @@ def test_manifest_variants_load():
     assert federal.groove_style == "radiused"
     assert federal.finish == "brass"
     assert federal.stamp.manufacturer == "FEDERAL"
+
+
+def test_every_cartridge_is_actually_built():
+    # Two silent gaps meet here, and neither raises anything on its own.
+    #
+    # A cartridge with a spec but no manifest entry is reference data nobody
+    # builds. A cartridge in the manifest that no variant claims is skipped by
+    # `_build_delivery_set` without a word, because a variant is what supplies
+    # the finish and the headstamp -- so it ships no case and no rounds at all
+    # while its projectiles quietly appear in the output directory.
+    #
+    # Both are easy to hit when adding a calibre, and neither shows up as an
+    # error, so they are asserted rather than trusted.
+    planned = set(LOADS)
+    assert planned == set(CARTRIDGES), (
+        f"in the spec table but not the manifest: {sorted(set(CARTRIDGES) - planned)}; "
+        f"in the manifest but not the spec table: {sorted(planned - set(CARTRIDGES))}"
+    )
+    orphans = [
+        slug
+        for slug in sorted(planned)
+        if not any(v.applies_to(slug) for v in VARIANTS.values())
+    ]
+    assert not orphans, f"no manufacturer loads {orphans}, so they build no cases"
 
 
 def test_a_variant_can_be_scoped_to_certain_cartridges():
