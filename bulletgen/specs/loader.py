@@ -565,6 +565,48 @@ def _validate_cartridge(spec: CartridgeSpec) -> None:
                 f"the case mouth"
             )
 
+    _validate_blunt_nose(spec)
+
+
+def _validate_blunt_nose(spec: "CartridgeSpec") -> None:
+    """A tip radius has to describe a sphere the ogive can actually meet.
+
+    Both bounds are singularities rather than judgement calls, which is why they
+    are checked here instead of being left to the geometry to trip over.
+
+    The first is the real one: at `tip == bullet` the expression for rho divides
+    by zero. The second guards the tangency point falling on or beyond the apex,
+    which needs `rho > nose_length` -- and that is very nearly free, because
+
+        rho - L = (L - R)^2 / (2 (R - r))
+
+    so it holds for every nose except one exactly as long as the bullet's
+    radius. Worth keeping anyway, and worth writing the identity down: without
+    it the bound looks like a constraint a real cartridge might trip, and
+    somebody would eventually go looking for the ones that do.
+    """
+    tip = spec.get("projectile_tip_diameter")
+    if tip is None:
+        return
+
+    base_r = spec.value("bullet_diameter") / 2.0
+    tip_r = tip / 2.0
+    if not 0.0 < tip_r < base_r:
+        raise SpecError(
+            f"{spec.slug}: tip diameter {tip:.2f}mm must be positive and "
+            f"narrower than the {spec.value('bullet_diameter'):.2f}mm bullet"
+        )
+
+    nose_length = spec.nose_length
+    span = nose_length - tip_r
+    rho = (span * span + base_r * base_r - tip_r * tip_r) / (2.0 * (base_r - tip_r))
+    if rho <= nose_length:
+        raise SpecError(
+            f"{spec.slug}: a {tip:.2f}mm tip sphere on a {nose_length:.2f}mm "
+            f"nose gives an ogive radius of {rho:.2f}mm, which puts the "
+            f"tangency point beyond the tip"
+        )
+
 
 def load_projectile_types(path: str = PROJECTILES_PATH) -> Dict[str, ProjectileType]:
     raw = _load_toml(path).get("types", {})

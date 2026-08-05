@@ -343,3 +343,52 @@ def test_site_is_a_known_subcommand():
     source = open(cli.__file__, encoding="utf-8").read()
     known = re.search(r"known = \{([^}]*)\}", source).group(1)
     assert '"site"' in known
+
+
+def test_every_element_the_designer_asks_for_exists():
+    """`$('missing')` returns null, and the listener registration throws.
+
+    Which would be survivable if it failed loudly, and it does not: the throw
+    happens inside `bind()`, so every control registered *after* the missing one
+    silently stops working while the page still loads and still renders. A typo
+    in an id is therefore an invisible half-dead UI, and the only cheap way to
+    catch it is to check the two files agree about what exists.
+    """
+    designer = os.path.join(REPO, "tools", "designer")
+    with open(os.path.join(designer, "designer.js"), encoding="utf-8") as stream:
+        wanted = set(re.findall(r"\$\('([a-z0-9-]+)'\)", stream.read()))
+    with open(os.path.join(designer, "index.html"), encoding="utf-8") as stream:
+        present = set(re.findall(r'id="([^"]+)"', stream.read()))
+
+    assert wanted, "found no element lookups at all -- has designer.js changed shape?"
+    missing = sorted(wanted - present)
+    assert not missing, f"designer.js asks for ids index.html does not define: {missing}"
+
+
+def test_the_logo_never_reaches_the_manifest():
+    """A silent-data-loss path, pinned rather than commented.
+
+    An uploaded logo exists only in the visitor's browser: it goes into the zip
+    downloaded from the page and `bulletgen` cannot reproduce it. That is an
+    accepted divergence, and what keeps it safe is that no manifest ever claims
+    it -- so a variant saved with a logo builds without one rather than building
+    something the pipeline quietly drops on the floor.
+    """
+    from bulletgen.variants import MARKING_KEYS
+
+    assert not [k for k in MARKING_KEYS if "logo" in k], (
+        "the manifest gained a logo key, which the pipeline cannot honour"
+    )
+
+    designer = os.path.join(REPO, "tools", "designer")
+    with open(os.path.join(designer, "manifest.js"), encoding="utf-8") as stream:
+        # Comments stripped: the module says at length why there is no logo
+        # field, and that prose is the opposite of the thing being guarded
+        # against. What must not appear is a logo in the emitted TOML.
+        code = re.sub(r"//.*", "", stream.read())
+    assert "logo" not in code, "toTomlBlock emits a logo; it must not be serialisable"
+
+    # And the page has to say so, because the divergence is the visitor's to
+    # know about rather than ours to keep quiet.
+    with open(os.path.join(designer, "index.html"), encoding="utf-8") as stream:
+        assert 'id="hint-logo"' in stream.read()

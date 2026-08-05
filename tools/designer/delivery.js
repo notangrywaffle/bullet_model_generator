@@ -14,7 +14,7 @@
 //
 //   * names arrive as templates carrying `{variant}` and are substituted, never
 //     constructed -- there is no naming logic on this side at all;
-//   * MTL text arrives ready-made, one set per finish;
+//   * MTL text arrives ready-made, one set per finish and hull colour;
 //   * geometry arrives unchanged, needing one line rewritten.
 
 export const TOKEN = '{variant}';
@@ -34,14 +34,18 @@ export function assembleDelivery({
   manifest,
   files,
   finish,
+  hull,
   slug,
   name,
   maps,
   marking,
+  markingNormal,
 }) {
-  const mtls = manifest.mtl[finish];
+  const mtls = manifest.mtl[finish]?.[hull];
   if (!mtls) {
-    throw new Error(`bundle carries no MTL for finish "${finish}"`);
+    throw new Error(
+      `bundle carries no MTL for finish "${finish}" with hull "${hull}"`
+    );
   }
 
   const entries = [];
@@ -67,6 +71,10 @@ export function assembleDelivery({
     // this side ignorant of where the line goes, where appending one would
     // have to know.
     if (!marking) mtl = mtl.replace(/^map_Kd .*\n/m, '');
+    // And the ribs. Baked unconditionally into the bundle because whether a
+    // given variant has any is a property of the variant, not of the bundle,
+    // and one bundle serves every variant of its cartridge.
+    if (!markingNormal) mtl = mtl.replace(/^norm .*\n/m, '');
     entries.push({ name: `${stem}.mtl`, data: mtl });
   }
 
@@ -81,10 +89,20 @@ export function assembleDelivery({
     });
   }
 
+  // The two hull maps are independent: a ribbed hull with nothing printed on it
+  // still ships its relief, and a printed hull with no ribs still ships its
+  // ink. Tying them together would make the ribs vanish the moment somebody
+  // cleared the last line of text.
   if (marking && manifest.marking) {
     entries.push({
       name: manifest.marking.map.replaceAll(TOKEN, slug),
       data: marking,
+    });
+  }
+  if (markingNormal && manifest.marking) {
+    entries.push({
+      name: manifest.marking.normal.replaceAll(TOKEN, slug),
+      data: markingNormal,
     });
   }
 

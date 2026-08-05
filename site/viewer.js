@@ -125,7 +125,7 @@ export class Viewer {
     this.camera.updateProjectionMatrix();
   }
 
-  setTextures(heightCanvas, normalCanvas, markingCanvas) {
+  setTextures(heightCanvas, normalCanvas, markingCanvas, ribCanvas) {
     this.stampTexture = new THREE.CanvasTexture(heightCanvas);
     this.normalTexture = new THREE.CanvasTexture(normalCanvas);
     for (const texture of [this.stampTexture, this.normalTexture]) {
@@ -143,6 +143,15 @@ export class Viewer {
       this.markingTexture.anisotropy = 8;
       this.markingTexture.flipY = true;
     }
+    if (ribCanvas) {
+      // The ribs. Data rather than colour, like the headstamp's normal, but it
+      // shares the printed band's UVs and its flip so the crowns line up with
+      // the stripes the ink was masked into.
+      this.ribTexture = new THREE.CanvasTexture(ribCanvas);
+      this.ribTexture.colorSpace = THREE.NoColorSpace;
+      this.ribTexture.anisotropy = 8;
+      this.ribTexture.flipY = true;
+    }
   }
 
   // Called on every keystroke. Cheap: the canvases have already been redrawn,
@@ -151,6 +160,7 @@ export class Viewer {
     if (this.stampTexture) this.stampTexture.needsUpdate = true;
     if (this.normalTexture) this.normalTexture.needsUpdate = true;
     if (this.markingTexture) this.markingTexture.needsUpdate = true;
+    if (this.ribTexture) this.ribTexture.needsUpdate = true;
   }
 
   setPalette(palette) {
@@ -219,8 +229,12 @@ export class Viewer {
       // The stamp is impressed a tenth of a millimetre or so. That never
       // breaks the silhouette, so it is entirely a normal map -- no geometry,
       // and identical on the low-poly variant.
-      normalMap: isHead ? this.normalTexture : null,
-      normalScale: isHead ? new THREE.Vector2(1.6, 1.6) : undefined,
+      // Two materials carry relief now, for opposite reasons: the head is
+      // impressed a tenth of a millimetre, the hull is ribbed by about as much.
+      // Neither is worth a polygon.
+      normalMap: isHead ? this.normalTexture : isPrint ? this.ribTexture : null,
+      // Passed as a value rather than `undefined`, which three.js warns about.
+      normalScale: new THREE.Vector2(1.6, 1.6),
       // The height doubles as an ambient occlusion term: recessed letters are
       // darker because they are shadowed, not because the brass changes.
       aoMap: isHead ? this.stampTexture : null,

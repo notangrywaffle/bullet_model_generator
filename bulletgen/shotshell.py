@@ -63,14 +63,18 @@ def get_crimp(name: Optional[str]) -> str:
 def hull_top(spec: CartridgeSpec, crimp: str) -> float:
     """How far up the lathed hull actually reaches.
 
-    A roll crimp is part of the profile, so the hull runs the full height of the
-    shell. A star crimp is a separate mesh, so the hull stops where the fold
-    begins and the cap supplies the rest. Anything measuring a bare hull has to
-    ask, which is why this is not simply `case_length`.
+    Both crimps now run the tube the full height of the shell, and the function
+    stays because the two get there differently -- a roll crimp is part of the
+    profile, while a star crimp's tube is a plain wall that a separate cap folds
+    down *inside*.
+
+    The star case used to stop at `crimp_start` and let the cap carry the top of
+    the shell, which put the fold proud of the tube like a hat. A real crimp is
+    the opposite way round: the mouth of the tube is the outermost thing on the
+    shell and the folded star is recessed below it. So the wall goes to the top
+    and `crimp.build_star_crimp` fits inside the bore.
     """
-    if crimp == CRIMP_ROLL:
-        return spec.value("case_length")
-    return spec.value("crimp_start")
+    return spec.value("case_length")
 
 
 def _outer_head(spec: CartridgeSpec, style: GrooveStyle) -> List[ProfilePoint]:
@@ -122,19 +126,21 @@ def _mouth(spec: CartridgeSpec, crimp: str, hull_r: float, inner_r: float):
     top = hull_top(spec, crimp)
 
     if crimp == CRIMP_STAR:
-        # The tube ends flat and the star cap covers it. A flat annulus is
-        # right rather than lazy: under a fold, the tube really does just stop.
-        #
-        # Print stops here too. The rim of the mouth and everything inside it
-        # is plain plastic -- nobody prints on the cut edge of a tube.
+        # The tube runs to the top and ends in a flat annulus -- the visible rim
+        # of a crimped shell, with the folded star recessed inside it.
         return [
+            # Print stops where the fold begins, well below the mouth: the
+            # crimped collar is distorted material and nobody prints on it.
+            # This point exists only to end the band, which is why it carries a
+            # material and a UV mode but no fillet -- there is no corner here,
+            # the wall simply carries on.
             ProfilePoint(
                 hull_r,
-                top,
+                spec.value("crimp_start"),
                 material=HULL_BODY,
                 uv_mode=UV_CYLINDRICAL,
-                fillet=FILLET_EDGE,
             ),
+            ProfilePoint(hull_r, top, fillet=FILLET_EDGE),
             ProfilePoint(inner_r, top, fillet=FILLET_EDGE),
         ]
 

@@ -11,6 +11,7 @@ import {
   DEFAULTS as MARKING_DEFAULTS,
   isEmpty as markingIsEmpty,
   renderMarking,
+  renderRibNormal,
 } from './markings.js';
 import { mergeZips, readZip, writeZip } from './zip.js';
 import { greyscalePngOf, rgbPngOf } from './png.js';
@@ -32,11 +33,12 @@ const state = {
   projectile: null,
   grooveStyle: 'radiused',
   finish: 'brass',
+  hull: 'red',
   lod: 0,
   stamp: { ...DEFAULTS, manufacturer: 'FEDERAL' },
-  // Only the third line: brand and gauge are taken from the stamp, mirroring
+  // Brand and gauge fall back to the stamp when blank, mirroring
   // `variants.marking_for`.
-  marking: { ...MARKING_DEFAULTS },
+  marking: { ...MARKING_DEFAULTS, inkName: 'white' },
 };
 
 let catalogue = null;
@@ -45,6 +47,13 @@ const height = document.createElement('canvas');
 const normal = document.createElement('canvas');
 // Sized when the bundle says how, because the band is not square.
 const marking = document.createElement('canvas');
+// The ribs. A second map on the same band, because relief and print are
+// different questions about the same surface.
+const ribs = document.createElement('canvas');
+// An uploaded logo, if there is one. Lives here and nowhere else: it is the one
+// thing in the designer Python cannot reproduce, so it never reaches the
+// manifest and `#hint-logo` says so on screen.
+let logo = null;
 height.width = height.height = TEXTURE_SIZE;
 normal.width = normal.height = TEXTURE_SIZE;
 
@@ -93,14 +102,52 @@ function markingSize() {
 function hullColour() {
   // The band the marking is drawn on, since the map replaces that material's
   // diffuse value outright and so has to repaint the plastic under the ink.
-  return catalogue.finishes[state.finish]?.['hull-print'] || '#8b191b';
+  // Comes from the hull colour rather than the finish: the finish is the metal
+  // of the head and the primer, and has no opinion about the tube.
+  return catalogue.hulls[state.hull]?.['hull-print'] || '#8b191b';
 }
 
 function redrawMarking() {
   const size = markingSize();
   if (!size) return;
-  renderMarking(marking, effectiveMarking(), hullColour(), size);
+  const spec = effectiveMarking();
+  renderMarking(marking, spec, hullColour(), size);
+  drawLogo(spec, size);
+  renderRibNormal(ribs, spec.ribs, size);
+  drawMarkingPreview(size);
   viewer.refreshStamp();
+}
+
+// The logo takes the slot above the text, which is why `renderMarking` was
+// given the line count rather than the lines: Python computes the identical
+// layout for the identical count, it simply never has a reason to. So the only
+// thing crossing the language boundary here is an integer that `layout_of`
+// already takes as an argument -- there is nothing new to mirror.
+function drawLogo(spec, size) {
+  if (!logo) return;
+  const [width, height] = size;
+  const ctx = marking.getContext('2d');
+  const box = Math.max(16, Math.round(height * spec.fontSize * 2.2));
+  const scale = Math.min(box / logo.width, box / logo.height);
+  const w = logo.width * scale;
+  const h = logo.height * scale;
+  ctx.drawImage(logo, (width - w) / 2, Math.round(height * 0.08), w, h);
+}
+
+// The tube unwrapped, at whatever aspect the band actually has. Unlike the
+// headstamp's square panel this cannot be sized in the markup, because the
+// proportions arrive with the bundle and differ per cartridge and per crimp.
+function drawMarkingPreview(size) {
+  const canvas = $('flat-marking');
+  if (!canvas) return;
+  const [width, height] = size;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(marking, 0, 0);
 }
 
 // Redraw the stamp and push it to the GPU. Called on every keystroke, which is
@@ -187,10 +234,14 @@ async function reload() {
     // The band's proportions arrive with the bundle, so the marking cannot be
     // drawn until now -- and has to be redrawn when the cartridge changes.
     $('marking-field').hidden = !manifest.marking;
+    // A metallic cartridge has no tube to colour, so the control that colours
+    // one would be inert. Same rule, and the same signal, as the print field.
+    $('hull-field').hidden = !manifest.marking;
     redrawMarking();
     const entry = entryFor(manifest);
     if (!entry) throw new Error(`no ${state.part} in this bundle`);
     await viewer.load(entry.source, decoder.decode(files.get(entry.source)));
+    showMetrics(entry);
     setStatus('');
   } catch (err) {
     setStatus(
@@ -200,15 +251,59 @@ async function reload() {
   }
 }
 
-function applyFinish() {
+// Both dropdowns land here: `finish` supplies the metal names and `hull` the
+// plastic ones, and the two sets do not overlap, so the merge is a spread
+// rather than a decision.
+function applyPalette() {
   viewer.setPalette({
     ...catalogue.finishes[state.finish],
+    ...catalogue.hulls[state.hull],
     ...catalogue.materials,
   });
   // Unlike the headstamp, the body map carries its background colour, because
   // `map_Kd` replaces a material's diffuse value rather than tinting it. So a
-  // finish change is a redraw here, not just a colour write.
+  // colour change is a redraw here, not just a palette write.
   redrawMarking();
+}
+
+// What the model on screen measures. Every figure here was computed by Python
+// at bundle time and is only formatted -- deliberately, because mass is volume
+// times density and both of those live in the spec table. Measuring here would
+// be a fifth mirror of Python behaviour to keep in step, for numbers Python can
+// simply hand over. See `bulletgen/metrics.py`.
+function showMetrics(entry) {
+  const el = $('metrics');
+  const m = entry && entry.metrics;
+  if (!m) {
+    el.innerHTML = '';
+    return;
+  }
+  const cartridge = cartridgeOf(state.cartridge) || {};
+  // Only the assembled round is comparable with a published overall length; a
+  // bare case or a loose projectile is a part of one, and holding it up against
+  // the round's figure would read as an error rather than as a category slip.
+  const published = state.part === 'round' ? cartridge.overallLength : null;
+
+  const rows = [
+    ['length', fmtAgainst(m.lengthMm, published, 'mm')],
+    ['width', `${m.widthMm.toFixed(2)} mm`],
+    ['mass', `${m.massG.toFixed(2)} g / ${m.massGr.toFixed(0)} gr`],
+    ['tris', m.triangles.toLocaleString()],
+  ];
+  el.innerHTML = rows
+    .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+    .join('');
+}
+
+// A measured figure, and the published one it should match. The tolerance is
+// the same 0.01mm the dimensional tests work to, so a mismatch shown here is a
+// mismatch those would fail on.
+function fmtAgainst(value, published, unit) {
+  const shown = `${value.toFixed(2)} ${unit}`;
+  if (!published) return shown;
+  const off = Math.abs(value - published) > 0.01;
+  const cls = off ? 'off' : 'against';
+  return `${shown} <span class="${cls}">/ ${published.toFixed(2)}</span>`;
 }
 
 function setStatus(message, isError = false) {
@@ -288,7 +383,12 @@ function bind() {
 
   $('finish').addEventListener('change', (e) => {
     state.finish = e.target.value;
-    applyFinish(); // no reload: finish is only a material colour
+    applyPalette(); // no reload: finish is only a material colour
+  });
+
+  $('hull').addEventListener('change', (e) => {
+    state.hull = e.target.value;
+    applyPalette(); // likewise: the tube's colour is not its geometry
   });
 
   for (const [id, key] of [
@@ -302,8 +402,77 @@ function bind() {
     });
   }
 
-  $('marking-detail').addEventListener('input', (e) => {
-    state.marking.detail = e.target.value;
+  // Brand and gauge left blank fall back to the headstamp, the way `#calibre`
+  // already falls back to the cartridge -- a maker prints the two things it
+  // stamps, so repeating them is noise until you want them different.
+  for (const [id, key] of [
+    ['marking-brand', 'brand'],
+    ['marking-calibre', 'calibre'],
+    ['marking-detail', 'detail'],
+  ]) {
+    $(id).addEventListener('input', (e) => {
+      state.marking[key] = e.target.value;
+      redrawMarking();
+    });
+  }
+
+  $('marking-ink').addEventListener('change', (e) => {
+    state.marking.inkName = e.target.value;
+    state.marking.ink = catalogue.inks[e.target.value];
+    redrawMarking();
+  });
+
+  $('marking-inkmode').addEventListener('change', (e) => {
+    state.marking.inkMode = e.target.value;
+    redrawMarking();
+  });
+
+  $('marking-sideways').addEventListener('change', (e) => {
+    state.marking.sideways = e.target.checked;
+    redrawMarking();
+  });
+
+  $('marking-fontsize').addEventListener('input', (e) => {
+    state.marking.fontSize = Number(e.target.value);
+    $('marking-fontsize-value').textContent = state.marking.fontSize.toFixed(3);
+    redrawMarking();
+  });
+
+  $('marking-ribs').addEventListener('input', (e) => {
+    state.marking.ribs = Number(e.target.value);
+    $('marking-ribs-value').textContent = String(state.marking.ribs);
+    // Crowns-only print with no ribs would silently render solid, and the
+    // manifest loader refuses that pairing outright. Follow it here rather than
+    // letting the designer produce a block Python will not accept.
+    if (!state.marking.ribs && state.marking.inkMode === 'crowns') {
+      state.marking.inkMode = 'solid';
+      $('marking-inkmode').value = 'solid';
+    }
+    $('marking-inkmode').disabled = !state.marking.ribs;
+    redrawMarking();
+  });
+
+  // Browser-only, by design and with the UI saying so: Python cannot reproduce
+  // a file that only exists in this tab, so it is never written to the manifest.
+  $('marking-logo').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      logo = await createImageBitmap(file);
+    } catch (err) {
+      setStatus(`could not read that image (${err.message})`, true);
+      return;
+    }
+    $('hint-logo').hidden = false;
+    $('marking-logo-clear').hidden = false;
+    redrawMarking();
+  });
+
+  $('marking-logo-clear').addEventListener('click', () => {
+    logo = null;
+    $('marking-logo').value = '';
+    $('hint-logo').hidden = true;
+    $('marking-logo-clear').hidden = true;
     redrawMarking();
   });
 
@@ -334,11 +503,21 @@ function bind() {
     if (!variant) return;
     state.grooveStyle = variant.grooveStyle;
     state.finish = variant.finish;
+    state.hull = variant.hull || 'red';
     state.stamp = { ...DEFAULTS, ...variant.stamp };
+    // The catalogue serves these now; it used to drop them, so loading a
+    // shotshell variant silently lost its print and its load scope.
+    const m = variant.marking || {};
+    state.marking = {
+      ...MARKING_DEFAULTS,
+      ...m,
+      inkName: m.ink || 'white',
+      ink: catalogue.inks[m.ink || 'white'],
+    };
     $('slug').value = '';
     syncControls();
     redrawStamp();
-    applyFinish();
+    applyPalette();
     reload();
   });
 }
@@ -346,6 +525,18 @@ function bind() {
 function syncControls() {
   $('groove').value = state.grooveStyle;
   $('finish').value = state.finish;
+  $('hull').value = state.hull;
+  $('marking-brand').value = state.marking.brand || '';
+  $('marking-calibre').value = state.marking.calibre || '';
+  $('marking-detail').value = state.marking.detail || '';
+  $('marking-ink').value = state.marking.inkName;
+  $('marking-inkmode').value = state.marking.inkMode;
+  $('marking-inkmode').disabled = !state.marking.ribs;
+  $('marking-sideways').checked = !!state.marking.sideways;
+  $('marking-fontsize').value = state.marking.fontSize;
+  $('marking-fontsize-value').textContent = state.marking.fontSize.toFixed(3);
+  $('marking-ribs').value = state.marking.ribs;
+  $('marking-ribs-value').textContent = String(state.marking.ribs);
   $('manufacturer').value = state.stamp.manufacturer || '';
   $('calibre').value = state.stamp.calibre || '';
   $('year').value = state.stamp.year || '';
@@ -367,7 +558,20 @@ function payloadOf() {
     name: $('variant-name').value.trim() || $('slug').value.trim(),
     groove_style: state.grooveStyle,
     finish: state.finish,
+    hull: state.hull,
     cartridges: $('scope-all').checked ? [] : [state.cartridge],
+    // Deliberately no `logo`: it exists only in this tab, so writing it would
+    // put a field in the manifest that `bulletgen` could never satisfy.
+    marking: {
+      brand: state.marking.brand,
+      calibre: state.marking.calibre,
+      detail: state.marking.detail,
+      font_size: state.marking.fontSize,
+      ink: state.marking.inkName,
+      ribs: state.marking.ribs,
+      ink_mode: state.marking.inkMode,
+      sideways: state.marking.sideways,
+    },
     stamp: {
       manufacturer: state.stamp.manufacturer,
       calibre: state.stamp.calibre,
@@ -418,9 +622,14 @@ async function download() {
       manifest,
       files,
       finish: state.finish,
+      hull: state.hull,
       slug,
       name,
       maps,
+      markingNormal:
+        manifest.marking && effectiveMarking().ribs > 0
+          ? await rgbPngOf(ribs)
+          : null,
       marking:
         manifest.marking && !markingIsEmpty(effectiveMarking())
           ? await rgbPngOf(marking)
@@ -512,9 +721,11 @@ async function downloadFullSet() {
 // Served live, this writes manifest.toml and renders the maps with Pillow --
 // the authoritative path, unchanged. On the static site there is nothing to
 // write to, so it produces the same TOML block for you to paste in yourself.
-// The block is shown as well as copied: the clipboard is one API call away from
-// failing for reasons the page cannot see, and a copy you cannot verify is
-// worse than a textarea.
+// The block is not shown on screen. The clipboard is one API call away from
+// failing for reasons the page cannot see, so there has to be a fallback you
+// can verify -- but the `.toml` download is a better one than a textarea was:
+// it is a file rather than a selection, it cannot be half-copied, and it does
+// not take up the foot of the rail on every visit that never uses it.
 async function save() {
   const slug = $('slug').value.trim();
   if (!slug) {
@@ -555,10 +766,6 @@ async function copyBlock(slug) {
     return;
   }
 
-  const output = $('toml-out');
-  output.value = block;
-  output.hidden = false;
-
   const target = catalogue.capabilities?.manifest || 'manifest.toml';
 
   let copied = false;
@@ -579,7 +786,7 @@ async function copyBlock(slug) {
     setStatus(
       copied
         ? `copied — paste it into ${target}, then run \`bulletgen\``
-        : `select the block below and copy it into ${target}`
+        : `could not reach the clipboard — use Download .toml below instead`
     );
   }
 
@@ -639,7 +846,7 @@ async function boot() {
   await fontReady();
 
   viewer = new Viewer($('view'));
-  viewer.setTextures(height, normal, marking);
+  viewer.setTextures(height, normal, marking, ribs);
 
   state.cartridge = fillSelect(
     $('cartridge'),
@@ -650,13 +857,20 @@ async function boot() {
   refreshParts();
   state.grooveStyle = fillSelect($('groove'), catalogue.grooveStyles, state.grooveStyle);
   state.finish = fillSelect($('finish'), Object.keys(catalogue.finishes), state.finish);
+  state.hull = fillSelect($('hull'), Object.keys(catalogue.hulls), state.hull);
+  state.marking.inkName = fillSelect(
+    $('marking-ink'),
+    Object.keys(catalogue.inks),
+    state.marking.inkName
+  );
+  state.marking.ink = catalogue.inks[state.marking.inkName];
   fillSelect($('load-variant'), ['', ...catalogue.variants.map((v) => v.slug)], '');
 
   applyCapabilities();
   bind();
   syncControls();
   redrawStamp();
-  applyFinish();
+  applyPalette();
   await reload();
 }
 

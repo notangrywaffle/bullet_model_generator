@@ -128,27 +128,6 @@ body {
   margin-top: 10px;
 }
 
-/* The generated manifest block, on the static site. Monospace and selectable:
-   its job is to be read and copied, and it is the fallback when the clipboard
-   API is unavailable. */
-.toml-out {
-  display: block;
-  width: 100%;
-  margin-top: 10px;
-  padding: 8px 10px;
-  box-sizing: border-box;
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--ink);
-  background: var(--paper-shade, #f4f1ea);
-  border: 1px solid var(--rule, #cfc8ba);
-  resize: vertical;
-  white-space: pre;
-  overflow-wrap: normal;
-  overflow-x: auto;
-}
-
 h1 {
   margin: 0 0 2px;
   font-family: var(--mono);
@@ -457,9 +436,11 @@ button.ghost:disabled:hover {
   height: 100%;
 }
 
+/* Bottom-RIGHT, because the metrics overlay took the left corner. This one is
+   transient and usually empty; the metrics are always there. */
 .status {
   position: absolute;
-  left: 16px;
+  right: 16px;
   bottom: 14px;
   z-index: 1;
   pointer-events: none;   /* OrbitControls binds to #view; do not eat drags */
@@ -474,6 +455,32 @@ button.ghost:disabled:hover {
 }
 
 .status:empty { display: none; }
+
+/* The dimensions overlay: plain black text at the bottom-left of the stage.
+   `pointer-events: none` for the same reason .status has it -- OrbitControls
+   binds to #view and must keep receiving drags across the whole stage. */
+.metrics {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  z-index: 1;
+  pointer-events: none;
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 1px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.metrics:empty { display: none; }
+.metrics dt { color: var(--ink-light); }
+.metrics dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+/* The published figure, where there is one to compare against. */
+.metrics dd .against { color: var(--ink-light); }
+.metrics dd .off { color: var(--accent); }
 .status.error { color: var(--accent); border-color: var(--accent); }
 
 /* --------------------------------------------------------------- viewbar -- */
@@ -547,6 +554,20 @@ button.ghost:disabled:hover {
   border-radius: var(--radius);
   background: transparent;
   mix-blend-mode: multiply;
+}
+
+/* The hull print, unwrapped. Deliberately NOT square and with no aspect-ratio
+   of its own: the band's proportions come from the cartridge, and the drawing
+   buffer is sized to the map at redraw, so `height: auto` lets the element take
+   whatever shape that map is. Nor does it multiply -- unlike the headstamp,
+   which is relief on brass, this map already carries its own plastic colour. */
+#flat-marking {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
 }
 
 /* Keys for the guide circles drawn in designer.js drawGuides(). If you change
