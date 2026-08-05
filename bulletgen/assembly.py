@@ -15,17 +15,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-from . import cases, primers, projectiles
+from . import cases, crimp as crimps, payloads, primers, projectiles, shotshell
 from .lathe import build as lathe_build
 from .mesh import Mesh
 from .naming import (
     PART_CASE,
+    PART_PAYLOAD,
     PART_PRIMER,
     PART_PROJECTILE,
     PART_ROUND,
+    PART_WAD,
     ModelName,
 )
-from .specs.loader import CartridgeSpec, PrimerSpec, ProjectileType, SpecError
+from .specs.loader import (
+    CartridgeSpec,
+    Payload,
+    PrimerSpec,
+    ProjectileType,
+    SpecError,
+)
 
 
 @dataclass(frozen=True)
@@ -43,13 +51,111 @@ def build_case(
     primer: Optional[PrimerSpec],
     lod: int,
     groove_style: Optional[str] = None,
+    crimp: Optional[str] = None,
 ) -> BuiltModel:
-    profile = cases.build_case_profile(spec, primer, groove_style)
-    mesh = lathe_build(
-        profile, lod, material_default=cases.BRASS, name=f"{spec.slug}_case"
+    """The empty container: a drawn brass case, or a crimped shotshell hull.
+
+    `crimp` applies only to shells and decides how the mouth closes. It defaults
+    to the star fold, because an empty hull sitting on a bench is a crimped one
+    -- opening it is what firing does.
+    """
+    name = ModelName(part=PART_CASE, cartridge=spec.slug, lod=lod)
+    if not spec.is_shotshell:
+        profile = cases.build_case_profile(spec, primer, groove_style)
+        mesh = lathe_build(
+            profile, lod, material_default=cases.BRASS, name=f"{spec.slug}_case"
+        )
+        return BuiltModel(name, [mesh])
+
+    fold = shotshell.get_crimp(crimp or spec.default_crimp)
+    # The hull and the crimp share a segment count so the fold lines meet the
+    # tube where it ends rather than a fraction of a degree away from it.
+    segments = crimps.LOD_SEGMENTS[lod]
+    profile = shotshell.build_hull_profile(spec, primer, groove_style, fold)
+    meshes = [
+        lathe_build(
+            profile,
+            lod,
+            material_default=cases.BRASS,
+            name=f"{spec.slug}_case",
+            segments=segments,
+        )
+    ]
+    if fold == shotshell.CRIMP_STAR:
+        # Its own group, like the primer: a six-fold crimp is not a surface of
+        # revolution, so it cannot come out of the same lathe as the hull.
+        meshes.append(
+            crimps.build_star_crimp(spec, lod, segments, name=f"{spec.slug}_crimp")
+        )
+    return BuiltModel(name, meshes)
+
+
+def build_wad(spec: CartridgeSpec, payload: Payload, lod: int) -> BuiltModel:
+    """The plastic carrier under a shotshell's payload, already positioned."""
+    mesh = payloads.build_wad(
+        spec, payload, lod, segments=crimps.LOD_SEGMENTS[lod]
     )
     return BuiltModel(
-        ModelName(part=PART_CASE, cartridge=spec.slug, lod=lod), [mesh]
+        ModelName(
+            part=PART_WAD,
+            cartridge=spec.slug,
+            projectile_type=payload.slug,
+            lod=lod,
+        ),
+        [mesh],
+    )
+
+
+def build_payload(spec: CartridgeSpec, payload: Payload, lod: int) -> BuiltModel:
+    """Shot, a slug, a flare or a bean bag, already positioned in the hull.
+
+    Unlike a projectile, this is emitted where it sits rather than at the
+    origin: a payload has no meaning outside the shell that carries it, and the
+    stack it belongs to is what fixes its height.
+    """
+    mesh = payloads.build_payload(
+        spec, payload, lod, segments=crimps.LOD_SEGMENTS[lod]
+    )
+    return BuiltModel(
+        ModelName(
+            part=PART_PAYLOAD,
+            cartridge=spec.slug,
+            projectile_type=payload.slug,
+            lod=lod,
+        ),
+        [mesh],
+    )
+
+
+def build_shell(
+    spec: CartridgeSpec,
+    primer: PrimerSpec,
+    payload: Payload,
+    lod: int,
+    groove_style: Optional[str] = None,
+) -> BuiltModel:
+    """A loaded shotshell: hull, crimp, primer, wad and payload as groups.
+
+    The crimp comes from the payload rather than being a separate choice,
+    because it is not one: shot gets folded over and a slug gets rolled over,
+    and no manufacturer does it the other way round.
+    """
+    meshes = list(build_case(spec, primer, lod, groove_style, payload.crimp).meshes)
+    meshes.append(
+        build_primer(primer, lod)
+        .meshes[0]
+        .translated(primer.value("seat_recess"), name=f"{spec.slug}_primer")
+    )
+    meshes.append(build_wad(spec, payload, lod).meshes[0])
+    meshes.append(build_payload(spec, payload, lod).meshes[0])
+    return BuiltModel(
+        ModelName(
+            part=PART_ROUND,
+            cartridge=spec.slug,
+            projectile_type=payload.slug,
+            lod=lod,
+        ),
+        meshes,
     )
 
 

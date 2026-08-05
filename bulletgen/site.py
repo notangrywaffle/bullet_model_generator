@@ -22,7 +22,7 @@ import zipfile
 from typing import Dict, List, Optional
 
 from .bundle import bundle_name
-from .naming import ModelName
+from .naming import HEADSTAMP_PART, MARKING_PART, ModelName
 from .server import DESIGNER_DIR, _catalogue
 from .specs.loader import SpecError
 
@@ -159,12 +159,16 @@ def _piece_for(name: str) -> str:
     if name.startswith("primer_"):
         return PRIMERS_PIECE
 
-    if "_headstamp_" in name:
-        cartridge, _, rest = name.partition("_headstamp_")
-        stamp = rest.rsplit(".", 1)[0]
-        if stamp.endswith("_normal"):
-            stamp = stamp[: -len("_normal")]
-        return f"{cartridge}_{stamp}.zip"
+    # The two texture maps, neither of which is a `ModelName`: both carry a
+    # variant but no LOD, so `parse` would reject them. They belong with the
+    # case they are painted on, which is the same manufacturer piece.
+    for infix in (f"_{HEADSTAMP_PART}_", f"_{MARKING_PART}_"):
+        if infix in name:
+            cartridge, _, rest = name.partition(infix)
+            stamp = rest.rsplit(".", 1)[0]
+            if stamp.endswith("_normal"):
+                stamp = stamp[: -len("_normal")]
+            return f"{cartridge}_{stamp}.zip"
 
     parsed = ModelName.parse(name)
     if parsed.variant is not None:

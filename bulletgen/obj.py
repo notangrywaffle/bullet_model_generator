@@ -80,6 +80,7 @@ def write_obj(
     scale: float = MM_TO_UNITS,
     finish: str = DEFAULT_FINISH,
     head_map: Optional[str] = None,
+    body_map: Optional[str] = None,
 ) -> None:
     """Write `meshes` as one OBJ, with a sibling MTL.
 
@@ -122,7 +123,9 @@ def write_obj(
             v_offset += len(mesh.vertices)
 
     with open(os.path.join(directory, mtl_filename), "w", encoding="utf-8") as stream:
-        write_mtl(materials, stream, finish=finish, head_map=head_map)
+        write_mtl(
+            materials, stream, finish=finish, head_map=head_map, body_map=body_map
+        )
 
 
 def read_obj_bounds(path: str):

@@ -83,6 +83,68 @@ projectiles = ["fmj", "ap", "tracer", "sp"]
 [cartridges.6-5x50]
 projectiles = ["fmj", "sp"]
 
+# UMP40 and the Glock 22. A police calibre: ball, hollow point, and frangible
+# for indoor ranges. No wadcutter -- that is a revolver load.
+[cartridges.40-sw]
+projectiles = ["fmj", "jhp", "frangible"]
+
+# Kar98k and the MG34/42. All four are real German service loads: sS ball,
+# SmK armour piercing, SmK L'spur tracer, plus the post-war commercial
+# soft point that kept the calibre alive as a hunting round.
+[cartridges.7-92x57]
+projectiles = ["fmj", "ap", "tracer", "sp"]
+
+# AWM and the TRG-42. A match calibre first: the 250gr Scenar is what it was
+# designed around, with a polymer tip and an AP load alongside it.
+[cartridges.338-lapua]
+projectiles = ["fmj", "jhp", "bt", "ap"]
+
+# Double rifles. Soft point and solid, and genuinely nothing else -- the two
+# halves of a dangerous-game pair, one to expand and one not to.
+[cartridges.700-ne]
+projectiles = ["sp", "solid"]
+
+# M2 Browning, Barrett M82, AW50. M33 ball, M2 armour piercing and M17 tracer
+# are the service loads; the polymer tip is the match bullet the long-range
+# rifles are actually fed.
+[cartridges.50-bmg]
+projectiles = ["fmj", "ap", "tracer", "bt"]
+
+# AWM and every magnum hunting rifle since 1963. A commercial calibre: ball for
+# practice, and soft point, polymer tip and match hollow point for game.
+[cartridges.300-wm]
+projectiles = ["fmj", "sp", "bt", "jhp"]
+
+# The African rifle calibre. Soft point and solid, the same pair the .700 takes
+# and for the same reason.
+[cartridges.458-wm]
+projectiles = ["sp", "solid"]
+
+# -- shotshells ------------------------------------------------------------
+#
+# `projectiles` holds PAYLOAD slugs here rather than projectile types. They
+# share the key, and the field in the filename, because a shell is loaded with
+# exactly one of them in exactly the same slot -- see loader.load_loads. Which
+# registry a slug comes from follows from the cartridge, and the two registries
+# are checked for collisions at load time.
+
+# Remington 870, Benelli M4, and every other pump and semi-auto. The full
+# spread: buckshot for defence, birdshot for clays and birds, a slug for deer,
+# and three specialist loads that are the whole reason a 12-gauge is the most
+# versatile thing in a gun cabinet.
+[cartridges.12ga]
+projectiles = ["00buck", "4buck", "birdshot", "slug", "flare", "bean-bag", "rubber-slug"]
+
+# The 3in chamber. Same head, longer tube, more payload -- so a magnum buck load
+# that does not fit the shorter hull, plus the two staples.
+[cartridges.12ga-3in]
+projectiles = ["00buck-mag", "birdshot", "slug"]
+
+# A Very pistol. One load, because a signal flare is the only thing a 26.5mm
+# case has ever been made to hold.
+[cartridges.26-5mm-flare]
+projectiles = ["flare-26"]
+
 # Variants are manufacturers. Groove style, case finish and headstamp are all
 # things a real manufacturer decides, so binding them together here is what
 # makes the customisation tool coherent rather than a pile of loose sliders.
@@ -98,7 +160,7 @@ projectiles = ["fmj", "sp"]
 name = "Federal"
 groove_style = "radiused"
 finish = "brass"
-cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06"]
+cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06", "40-sw", "300-wm"]
 stamp = { manufacturer = "FEDERAL" }
 
 [variants.lc]
@@ -121,21 +183,21 @@ stamp = { manufacturer = "WOLF" }
 name = "Speer"
 groove_style = "tapered"
 finish = "nickel"
-cartridges = ["9x19", "38-special", "45-acp", "357-mag"]
+cartridges = ["9x19", "38-special", "45-acp", "357-mag", "40-sw"]
 stamp = { manufacturer = "SPEER" }
 
 [variants.winchester]
 name = "Winchester"
 groove_style = "radiused"
 finish = "brass"
-cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06"]
+cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06", "40-sw", "7-92x57", "300-wm", "458-wm"]
 stamp = { manufacturer = "WINCHESTER" }
 
 [variants.remington]
 name = "Remington"
 groove_style = "chamfered"
 finish = "brass"
-cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06"]
+cartridges = ["9x19", "5-56x45", "38-special", "45-acp", "308-win", "357-mag", "22-lr", "30-06", "40-sw"]
 # Remington brass is headstamped R-P rather than with the full name.
 stamp = { manufacturer = "R-P" }
 
@@ -143,8 +205,18 @@ stamp = { manufacturer = "R-P" }
 name = "Hornady"
 groove_style = "radiused"
 finish = "nickel"
-cartridges = ["308-win", "357-mag", "45-acp", "30-06", "7-62x39"]
+cartridges = ["308-win", "357-mag", "45-acp", "30-06", "7-62x39", "40-sw", "338-lapua", "50-bmg", "300-wm", "458-wm"]
 stamp = { manufacturer = "HORNADY" }
+
+# Winchester's Western Cartridge Company loaded most US military .50 BMG, and
+# "WCC" plus a year is what is on the head of it. A separate variant rather than
+# a wider scope on Lake City, because LC's stamp names 5.56 explicitly.
+[variants.wcc]
+name = "Western Cartridge Company"
+groove_style = "chamfered"
+finish = "brass"
+cartridges = ["50-bmg"]
+stamp = { manufacturer = "WCC", year = "89" }
 
 # -- makers of the service calibres ---------------------------------------
 
@@ -154,7 +226,7 @@ stamp = { manufacturer = "HORNADY" }
 name = "Prvi Partizan"
 groove_style = "radiused"
 finish = "brass"
-cartridges = ["7-62x54r", "6-5x50", "7-7x58", "30-06", "308-win"]
+cartridges = ["7-62x54r", "6-5x50", "7-7x58", "30-06", "308-win", "7-92x57"]
 stamp = { manufacturer = "PPU" }
 
 # Russian steel-case, lacquered rather than plated.
@@ -181,3 +253,92 @@ groove_style = "radiused"
 finish = "brass"
 cartridges = ["5-7x28"]
 stamp = { manufacturer = "FN", calibre = "5.7x28" }
+
+# Lapua designed the .338 and the case is named after them, so their headstamp
+# is the one on most of it. They load .308 for the match market as well.
+[variants.lapua]
+name = "Lapua"
+groove_style = "radiused"
+finish = "brass"
+cartridges = ["338-lapua", "308-win"]
+stamp = { manufacturer = "LAPUA" }
+
+# Kynoch loaded the British Nitro Express rounds for the London gun trade, and
+# after a long gap loads them again -- there is no other real source. The brass
+# is stamped with the calibre in the old style rather than a brand name.
+[variants.kynoch]
+name = "Kynoch"
+groove_style = "radiused"
+finish = "brass"
+cartridges = ["700-ne"]
+stamp = { manufacturer = "KYNOCH", calibre = ".700 N.E." }
+
+# -- shotshell makers ------------------------------------------------------
+#
+# `marking` is what is printed down the side of the hull, and it exists only
+# here -- a metallic case has no printed surface. Brand and gauge are filled in
+# from the stamp and the cartridge, so only the third line needs saying.
+#
+# Deliberately NOT the load: a case is identical whatever is loaded into it,
+# which is why the case has no projectile field in its name either. Where the
+# line does name a load, it is because the variant is scoped to that load
+# anyway -- Orion make flares and nothing else.
+#
+# These carry a `projectiles` scope as well as a `cartridges` one, and it is
+# doing real work. Hull colour reaches the model through the finish, which
+# belongs to the variant -- but on a shotshell the colour follows the LOAD:
+# orange means a flare and blue means less-lethal, near enough everywhere,
+# because the whole point is that nobody chambers the wrong one in the dark.
+# Without the scope, Federal's red hull would come out on the flare too.
+
+[variants.federal-shell]
+name = "Federal (shotshell)"
+groove_style = "radiused"
+finish = "shell-red"
+cartridges = ["12ga", "12ga-3in"]
+projectiles = ["00buck", "00buck-mag", "4buck", "birdshot", "slug"]
+stamp = { manufacturer = "FEDERAL", calibre = "12 GA" }
+marking = { detail = "BUCKSHOT" }
+
+[variants.remington-shell]
+name = "Remington (shotshell)"
+groove_style = "radiused"
+finish = "shell-green"
+cartridges = ["12ga", "12ga-3in"]
+projectiles = ["00buck", "00buck-mag", "birdshot", "slug"]
+stamp = { manufacturer = "REM", calibre = "12 GA" }
+marking = { detail = "GAME LOAD" }
+
+# Buckshot and tactical loads ship in black hulls, and it is close enough to a
+# convention that a black shell reads as buckshot on sight.
+[variants.hornady-shell]
+name = "Hornady Black (shotshell)"
+groove_style = "radiused"
+finish = "shell-black"
+cartridges = ["12ga"]
+projectiles = ["00buck", "4buck", "slug"]
+stamp = { manufacturer = "HORNADY", calibre = "12 GA" }
+marking = { detail = "BLACK" }
+
+# Orion make marine signal flares, and an orange hull is the safety convention
+# rather than a brand colour.
+[variants.orion]
+name = "Orion Safety"
+groove_style = "radiused"
+finish = "shell-orange"
+cartridges = ["12ga", "26-5mm-flare"]
+projectiles = ["flare", "flare-26"]
+stamp = { manufacturer = "ORION", calibre = "FLARE" }
+marking = { detail = "SIGNAL FLARE" }
+
+# Combined Systems make the Super-Sock bean bag and the rubber baton. Blue is
+# the less-lethal convention, and it is why these are a separate variant rather
+# than another line from one of the makers above.
+[variants.cts]
+name = "Combined Systems"
+groove_style = "radiused"
+finish = "shell-blue"
+cartridges = ["12ga"]
+projectiles = ["bean-bag", "rubber-slug"]
+stamp = { manufacturer = "CTS", calibre = "LESS LETHAL" }
+marking = { detail = "LESS LETHAL" }

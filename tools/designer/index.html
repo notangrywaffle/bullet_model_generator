@@ -31,6 +31,11 @@
       <label for="manufacturer">Manufacturer <input type="text" id="manufacturer" placeholder="FEDERAL" autocomplete="off"></label>
       <label for="calibre">Calibre <input type="text" id="calibre" placeholder="left blank, uses the cartridge" autocomplete="off"></label>
       <label for="year">Year <input type="text" id="year" placeholder="12" autocomplete="off"></label>
+      <!-- Shotshells only: the third line printed down the hull. Brand and
+           gauge come from the headstamp fields above, because a maker prints
+           the same two things it stamps. This is NOT the load -- a case is
+           identical whatever is loaded into it. -->
+      <label for="marking-detail" id="marking-field">Hull marking <input type="text" id="marking-detail" placeholder="00 BUCK" autocomplete="off"></label>
       <label class="check" for="nato"><input type="checkbox" id="nato"><span>NATO cross</span></label>
     </fieldset>
 
@@ -117,10 +122,10 @@
        saved, which is why they sit with the preview rather than in the rail. -->
   <div class="viewbar">
     <label class="viewbar-field" for="cartridge"><span>Cartridge</span><select id="cartridge"></select></label>
-    <label class="viewbar-field" for="part"><span>Show</span><select id="part">
-      <option value="round">Assembled round</option>
-      <option value="case">Case only</option>
-    </select></label>
+    <!-- Filled from the catalogue: which parts exist depends on the
+         cartridge, since a shotshell has a payload and a wad where a metallic
+         round has a projectile. -->
+    <label class="viewbar-field" for="part"><span>Show</span><select id="part"></select></label>
     <label class="viewbar-field" for="projectile"><span>Projectile</span><select id="projectile"></select></label>
     <label class="viewbar-field" for="lod"><span>Detail</span><select id="lod">
       <option value="0">lod0 (high)</option>

@@ -14,6 +14,8 @@ from bulletgen.assembly import build_case, build_projectile
 from bulletgen.materials import CASE_BODY, CASE_HEAD
 from bulletgen.specs.loader import load_cartridges, load_primers, load_projectile_types
 
+from .loads import METALLIC, representative
+
 CARTRIDGES = load_cartridges()
 PRIMERS = load_primers()
 TYPES = load_projectile_types()
@@ -179,10 +181,10 @@ def test_uv_seam_splits_vertices_without_creasing_shading(slug):
     assert seams > 0, "found no UV-only seam; the head island cannot exist without one"
 
 
-@pytest.mark.parametrize("slug", SLUGS)
+@pytest.mark.parametrize("slug", METALLIC)
 def test_projectiles_have_no_cap_island(slug):
     # Only the case head needs one. A projectile is unwrapped end to end.
-    mesh = build_projectile(CARTRIDGES[slug], TYPES["fmj"], 0).meshes[0]
+    mesh = build_projectile(CARTRIDGES[slug], TYPES[representative(slug)], 0).meshes[0]
     us = [u for u, _ in mesh.uvs]
     assert min(us) == pytest.approx(0.0, abs=1e-9)
     assert max(us) == pytest.approx(1.0, abs=1e-9)

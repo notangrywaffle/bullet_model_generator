@@ -70,13 +70,14 @@ def test_style_never_changes_published_dimensions(slug, style):
     # Styling the groove must not move the case length or the rim diameter --
     # those come from the standard, the corner treatment does not.
     spec = CARTRIDGES[slug]
-    mesh = build_case(spec, _primer_for(slug), 0, style).meshes[0]
+    # Merged: a star-crimped shell finishes with a separate cap, so its first
+    # group stops where the fold begins.
+    mesh = M.merge(build_case(spec, _primer_for(slug), 0, style).meshes)
     lo, hi = mesh.bounds()
     assert hi[2] - lo[2] == pytest.approx(spec.value("case_length"), abs=0.01)
-    # The widest point is the rim on most cases and the body on a rebated one,
-    # where the rim is deliberately the narrower of the two.
-    widest = max(spec.value("rim_diameter"), spec.value("base_diameter"))
-    assert hi[0] - lo[0] == pytest.approx(widest, abs=0.01)
+    # The widest point is the rim on most cases, the body on a rebated one and
+    # the belt on a magnum. `widest_diameter` is where that rule lives.
+    assert hi[0] - lo[0] == pytest.approx(spec.widest_diameter, abs=0.01)
 
 
 @pytest.mark.parametrize("slug", RIMLESS)

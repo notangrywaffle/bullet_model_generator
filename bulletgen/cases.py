@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .materials import CASE_BODY, CASE_HEAD
 from .profile import DETAIL_BASE, DETAIL_HIGH, UV_CAP, Profile, ProfilePoint
@@ -152,11 +152,19 @@ def _pt(
     )
 
 
-def _outer_head(spec: CartridgeSpec, style: GrooveStyle) -> List[ProfilePoint]:
+def _outer_head(
+    spec: CartridgeSpec, style: GrooveStyle
+) -> Tuple[List[ProfilePoint], float]:
     """From the head-face rim up to where the case body proper begins.
 
     Rimmed cases step down from a flange; rimless cases have an extractor groove
-    cut into an otherwise full-diameter head.
+    cut into an otherwise full-diameter head; belted cases have both a groove
+    and a raised band in front of it.
+
+    Returns the points *and* the z where the body takes over. With three head
+    shapes that is no longer something a caller can re-derive from one
+    dimension, and two places disagreeing about where the head ends is the kind
+    of bug that surfaces as a shoulder in the wrong place.
     """
     rim_r = spec.value("rim_diameter") / 2.0
     base_r = spec.value("base_diameter") / 2.0
@@ -172,7 +180,7 @@ def _outer_head(spec: CartridgeSpec, style: GrooveStyle) -> List[ProfilePoint]:
             _pt(rim_r, 0.0, fillet=style.head_edge, fillet_segments=segs),
             _pt(rim_r, rim_t, fillet=style.rim_corner, fillet_segments=segs),
             _pt(base_r, rim_t, fillet=style.body_corner, fillet_segments=segs),
-        ]
+        ], rim_t
 
     groove_r = spec.value("groove_diameter") / 2.0
     groove_start = spec.value("groove_start")
@@ -182,10 +190,14 @@ def _outer_head(spec: CartridgeSpec, style: GrooveStyle) -> List[ProfilePoint]:
     if groove_r >= min(rim_r, base_r):
         raise SpecError(f"{spec.slug}: extractor groove is not cut below the body")
 
+    # On a belted case the groove's forward wall climbs to the belt rather than
+    # straight to the body, because the belt is what stands in front of it.
+    belt_r = spec.value("belt_diameter") / 2.0 if spec.is_belted else base_r
+
     # Each wall's axial extent follows from its angle and its radial rise, so
     # the published groove diameter and bounds stay honoured whatever the style.
     rear_axial = (rim_r - groove_r) * math.tan(math.radians(style.rear_angle_deg))
-    forward_axial = (base_r - groove_r) * math.tan(
+    forward_axial = (belt_r - groove_r) * math.tan(
         math.radians(style.forward_angle_deg)
     )
     floor_start = groove_start + rear_axial
@@ -197,25 +209,50 @@ def _outer_head(spec: CartridgeSpec, style: GrooveStyle) -> List[ProfilePoint]:
             f"{floor_end:.2f}mm)"
         )
 
-    return [
+    points = [
         _pt(rim_r, 0.0, fillet=style.head_edge, fillet_segments=segs),
         _pt(rim_r, groove_start, fillet=style.rim_corner, fillet_segments=segs),
         _pt(groove_r, floor_start, fillet=style.floor_corner, fillet_segments=segs),
         _pt(groove_r, floor_end, fillet=style.floor_corner, fillet_segments=segs),
-        _pt(base_r, groove_end, fillet=style.body_corner, fillet_segments=segs),
+        _pt(belt_r, groove_end, fillet=style.body_corner, fillet_segments=segs),
+    ]
+    if not spec.is_belted:
+        return points, groove_end
+    return points + _belt(spec, base_r, belt_r, style), _body_start(spec)
+
+
+def _belt(
+    spec: CartridgeSpec, base_r: float, belt_r: float, style: GrooveStyle
+) -> List[ProfilePoint]:
+    """The raised band, from the top of the groove's forward wall to the body.
+
+    Two points: along the belt at full diameter, then the short step back down
+    to the body. Both are `DETAIL_BASE` by default and must stay that way -- a
+    belt that vanished at lod1 would change the case's *shape* rather than its
+    smoothness, which is the one thing the detail filter must never do.
+    """
+    belt_end = spec.value("belt_end")
+    step = spec.value("belt_step")
+    segs = style.corner_segments
+    return [
+        _pt(belt_r, belt_end, fillet=style.body_corner, fillet_segments=segs),
+        _pt(base_r, belt_end + step, fillet=style.body_corner, fillet_segments=segs),
     ]
 
 
-def _outer_body(spec: CartridgeSpec) -> List[ProfilePoint]:
+def _body_start(spec: CartridgeSpec) -> float:
+    """Where the head section hands off to the body."""
+    if spec.head_shape == HEAD_FLANGED:
+        return spec.value("rim_thickness")
+    if spec.is_belted:
+        return spec.value("belt_end") + spec.value("belt_step")
+    return spec.value("groove_end")
+
+
+def _outer_body(spec: CartridgeSpec, body_start: float) -> List[ProfilePoint]:
     """From the top of the head section to the case mouth, outer surface."""
-    base_r = spec.value("base_diameter") / 2.0
     neck_r = spec.value("neck_diameter") / 2.0
     case_length = spec.value("case_length")
-    body_start = (
-        spec.value("rim_thickness")
-        if spec.head_shape == HEAD_FLANGED
-        else spec.value("groove_end")
-    )
 
     if not spec.is_bottleneck:
         # Straight or gently tapered wall: a single run to the mouth. 9x19 is
@@ -326,8 +363,9 @@ def build_case_profile(
         raise SpecError(f"{spec.slug}: flash hole is wider than the primer pocket")
 
     points: List[ProfilePoint] = []
-    points.extend(_outer_head(spec, style))
-    points.extend(_outer_body(spec))
+    head, body_start = _outer_head(spec, style)
+    points.extend(head)
+    points.extend(_outer_body(spec, body_start))
 
     # Across the case mouth, outer edge to inner edge.
     bullet_r = spec.value("bullet_diameter") / 2.0
@@ -375,24 +413,34 @@ def build_case_profile(
     )
 
     profile = Profile(points, name=f"{spec.slug}_case")
-    _sanity_check(spec, profile, rim_r, case_length)
+    sanity_check(spec, profile, rim_r, case_length)
     return profile
 
 
-def _sanity_check(spec: CartridgeSpec, profile: Profile, rim_r: float, case_length: float) -> None:
-    """Catch a malformed profile here rather than as a puzzling mesh later."""
+def sanity_check(
+    spec: CartridgeSpec, profile: Profile, rim_r: float, expected_top: float
+) -> None:
+    """Catch a malformed profile here rather than as a puzzling mesh later.
+
+    `expected_top` is the case length for a metallic case, but a star-crimped
+    shotshell hull deliberately stops short of the top of the shell and lets a
+    separate cap finish it -- so the caller says how tall it should be rather
+    than this assuming.
+    """
     zs = [p.z for p in profile.points]
-    if abs(max(zs) - case_length) > 1e-6:
+    if abs(max(zs) - expected_top) > 1e-6:
         raise SpecError(
-            f"{spec.slug}: profile reaches {max(zs):.3f}mm but case length is "
-            f"{case_length:.3f}mm"
+            f"{spec.slug}: profile reaches {max(zs):.3f}mm but should top out at "
+            f"{expected_top:.3f}mm"
         )
     if min(zs) < -1e-9:
         raise SpecError(f"{spec.slug}: profile dips below the head face")
-    # The widest point is normally the rim, but not on a rebated case, where
-    # the rim is deliberately narrower than the body -- that is what "rebated"
-    # means, and it is why 5.7x28 would not build before this allowed for it.
-    widest = max(rim_r, spec.value("base_diameter") / 2.0)
+    # The widest point is normally the rim, but not on a rebated case, where the
+    # rim is deliberately narrower than the body -- that is what "rebated" means,
+    # and it is why 5.7x28 would not build before this allowed for it. A belt
+    # can win too, so the rule lives on the spec rather than being spelled out
+    # here and in the two tests that check the same thing.
+    widest = spec.widest_diameter / 2.0
     if abs(profile.max_radius - widest) > 1e-6:
         raise SpecError(
             f"{spec.slug}: widest profile radius is {profile.max_radius:.3f}mm, "

@@ -38,6 +38,18 @@ UV_CYLINDRICAL = "cylindrical"
 #: case head needs this: under a cylindrical unwrap it gets a sliver of v space
 #: and a headstamp drawn on it would be illegible.
 UV_CAP = "cap"
+#: Cylindrical, but with v renormalised so this run alone fills 0..1.
+#:
+#: The same problem the cap has, in the other direction. Plain cylindrical v is
+#: the distance around the *whole closed profile* -- which continues over the
+#: mouth, down the inside wall and through the primer pocket -- so the outside
+#: of a shotshell hull occupies about a quarter of it. A marking printed on that
+#: quarter would be squeezed into a quarter of the texture, and how big a
+#: quarter depends on the cartridge and even on which crimp it has.
+#:
+#: So a band measures v along itself. The run is whatever contiguous stretch of
+#: the profile shares this mode, which for a hull is exactly the printed tube.
+UV_BAND = "band"
 
 
 @dataclass(frozen=True)

@@ -130,3 +130,22 @@ nose = "ogive"
 # distinguishes it visually.
 body_material = "frangible"
 base_material = "frangible"
+
+[types.solid]
+slug = "solid"
+name = "Solid"
+nose = "ogive"
+# Turned from one piece of brass, with no lead core and no jacket to separate
+# from it. The dangerous-game bullet: it is meant not to expand at all, so it
+# keeps its shape and drives straight through bone. "Solid" is the trade term
+# and it means monolithic, not merely unjacketed -- a lead wadcutter is soft.
+body_material = "brass"
+base_material = "brass"
+# Brass is ~8.55 g/cm3 against the 10.75 the cartridge lengths are fitted to,
+# so a solid of the same weight has to be about a quarter longer. This is the
+# same argument the wadcutter makes in the other direction, and it is why
+# `length_fraction` exists rather than a second set of measurements.
+# Fitted rather than taken as the bare density ratio (1.257): the nose length
+# does not scale with it, so only the cylinder gets longer and a straight ratio
+# comes out ~5% heavy. At 1.20 a .700 NE solid weighs 1000gr, as it should.
+length_fraction = 1.20

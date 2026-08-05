@@ -26,7 +26,7 @@ import pytest
 from bulletgen import build as builders
 from bulletgen.bundle import build_bundle
 from bulletgen.cases import GROOVE_STYLES
-from bulletgen.specs.loader import load_cartridges, load_primers, load_projectile_types
+from bulletgen.specs.loader import load_cartridges, load_loads, load_primers
 from bulletgen.stamp import StampSpec
 from bulletgen.variants import Variant
 
@@ -42,6 +42,12 @@ LODS = [0, 1]
 #: the shape most likely to be got wrong on the way through a bundle.
 RIMFIRE = "22-lr"
 
+#: And separately again, because a shotshell is the other case archetype: it
+#: ships a payload and a wad where a metallic round ships a projectile, its case
+#: comes out as two meshes rather than one, and it is the only thing here whose
+#: MTL carries a `map_Kd`. All three are places the browser could diverge.
+SHOTSHELL = "12ga"
+
 PROBE = """
 import { readZip } from './zip.js';
 import { assembleDelivery, archiveName } from './delivery.js';
@@ -54,8 +60,17 @@ const manifest = JSON.parse(new TextDecoder().decode(files.get('bundle.json')));
 // Stand-ins for the canvas output: assembleDelivery only places these, it does
 // not look inside them, and the real pixels are not what this test is about.
 const maps = { height: Uint8Array.of(1, 2, 3), normal: Uint8Array.of(4, 5, 6) };
+const marking = manifest.marking ? Uint8Array.of(7, 8, 9) : null;
 
-const entries = assembleDelivery({ manifest, files, finish, slug, name, maps });
+const entries = assembleDelivery({
+  manifest,
+  files,
+  finish,
+  slug,
+  name,
+  maps,
+  marking,
+});
 const out = {};
 for (const entry of entries) {
   out[entry.name] =
@@ -75,7 +90,7 @@ def _variant(slug, finish, style, stamp):
 
 @pytest.fixture(scope="module")
 def pieces():
-    return load_cartridges(), load_primers(), load_projectile_types()
+    return load_cartridges(), load_primers(), load_loads()
 
 
 def _build_delivery(tmp_path, pieces, variant, slug=CARTRIDGE, types_wanted=None):
@@ -322,3 +337,55 @@ def test_a_cartridge_without_a_stamp_drops_the_bump_line(tmp_path, pieces):
     for name, body in built.items():
         if name.endswith(".mtl"):
             assert b"bump " not in body, f"{name} still references a headstamp map"
+
+
+def test_the_browser_builds_the_same_shotshell_set(tmp_path, pieces):
+    """A 12-gauge, which differs from a metallic round in three ways at once.
+
+    Its case is a hull plus a separate crimp cap, its shared parts are a payload
+    and a wad rather than a projectile, and its MTL carries a `map_Kd` pointing
+    at the printed band. Each of those is somewhere the browser's half of the
+    delivery build could quietly disagree with the pipeline's -- and a
+    disagreement here surfaces as a broken import in somebody's Blender rather
+    than as a test failure, which is the whole reason this comparison exists.
+    """
+    variant = _variant(
+        "testco", "shell-red", "radiused", StampSpec(manufacturer="TESTCO")
+    )
+    loads = ["00buck", "slug"]
+    delivery = _build_delivery(tmp_path, pieces, variant, SHOTSHELL, loads)
+    archive, built = _assemble_in_node(tmp_path, pieces, variant, SHOTSHELL, loads)
+
+    assert archive == f"{SHOTSHELL}_testco.zip"
+    expected = set(os.listdir(delivery))
+    assert set(built) == expected | {"README.txt"}
+
+    for name in sorted(expected):
+        if name.endswith(".png"):
+            continue  # rasterised by canvas rather than Pillow, by design
+        with open(os.path.join(delivery, name), "rb") as stream:
+            assert built[name] == stream.read(), (
+                f"{name} differs between the designer and the pipeline"
+            )
+
+    # The printed band is the one map that is not a headstamp, so its name is
+    # checked explicitly rather than left to the set comparison to imply.
+    assert f"{SHOTSHELL}_marking_testco.png" in built
+    hull_mtl = built[f"{SHOTSHELL}_case_testco_lod0.mtl"].decode("utf-8")
+    assert f"map_Kd {SHOTSHELL}_marking_testco.png" in hull_mtl
+
+    # The printed band must be white under its map, and the plastic beside it
+    # must not be. Renderers disagree about whether `map_Kd` replaces the
+    # diffuse value or multiplies it, and the map already carries the hull
+    # colour -- so a coloured `Kd` here gives the hull colour squared in
+    # anything that multiplies, which is what it looked like in the designer.
+    blocks = dict(
+        (b.split("\n", 1)[0].strip(), b) for b in hull_mtl.split("newmtl ")[1:]
+    )
+    assert "Kd 1.0000 1.0000 1.0000" in blocks["hull-print"]
+    assert "Kd 1.0000 1.0000 1.0000" not in blocks["hull-body"], (
+        "the unprinted plastic carries no map, so it still needs its own colour"
+    )
+    # And the shared parts really are the shell's, not a projectile's.
+    assert f"{SHOTSHELL}_payload_00buck_lod0.obj" in built
+    assert f"{SHOTSHELL}_wad_00buck_lod0.obj" in built

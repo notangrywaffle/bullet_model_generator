@@ -21,6 +21,7 @@ from .cases import GROOVE_STYLES
 from .materials import FINISHES
 from .naming import validate_slug
 from .specs.loader import CartridgeSpec, PrimerSpec, SpecError
+from .markings import MarkingSpec
 from .stamp import StampSpec
 
 
@@ -31,11 +32,31 @@ class Variant:
     groove_style: str
     finish: str
     stamp: StampSpec
+    #: What is printed down the side of a shotshell hull. Ignored on metallic
+    #: cartridges, which have nothing to print on.
+    marking: MarkingSpec = field(default_factory=MarkingSpec)
     #: Cartridges this variant applies to. Empty means all of them.
     cartridges: List[str] = field(default_factory=list)
+    #: Loads this variant applies to. Empty means all of them.
+    #:
+    #: Needed because of shotshells, where hull colour follows the LOAD rather
+    #: than the maker: orange is a flare and blue is less-lethal, near enough
+    #: universally, and both conventions exist so that nobody chambers the wrong
+    #: one in the dark. But colour reaches the model through the finish, and the
+    #: finish belongs to the variant -- so without this a red birdshot variant
+    #: would also emit a red flare. It is the same argument `cartridges` makes,
+    #: one field along.
+    projectiles: List[str] = field(default_factory=list)
 
     def applies_to(self, cartridge_slug: str) -> bool:
         return not self.cartridges or cartridge_slug in self.cartridges
+
+    def loads(self, projectile_slug: str) -> bool:
+        return not self.projectiles or projectile_slug in self.projectiles
+
+    def loads_for(self, available: List[str]) -> List[str]:
+        """Whichever of `available` this variant actually loads, in order."""
+        return [slug for slug in available if self.loads(slug)]
 
 
 def primer_fraction(spec: CartridgeSpec, primer: Optional[PrimerSpec]) -> float:
@@ -124,9 +145,14 @@ def load_variants(manifest: dict) -> Dict[str, Variant]:
             groove_style=groove_style,
             finish=finish,
             stamp=_stamp_from(block.get("stamp", {}), slug),
+            marking=_marking_from(block.get("marking", {}), slug),
             cartridges=[
                 validate_slug(c, field=f"variants.{key}.cartridges")
                 for c in block.get("cartridges", [])
+            ],
+            projectiles=[
+                validate_slug(p, field=f"variants.{key}.projectiles")
+                for p in block.get("projectiles", [])
             ],
         )
     return out
@@ -204,3 +230,38 @@ def from_payload(payload: dict) -> Variant:
     }
     loaded = load_variants({"variants": {slug: block}})
     return loaded[slug]
+
+
+MARKING_KEYS = ("brand", "calibre", "detail", "font_size")
+
+
+def _marking_from(block: dict, slug: str) -> MarkingSpec:
+    unknown = set(block) - set(MARKING_KEYS)
+    if unknown:
+        raise SpecError(
+            f"variant {slug!r} has unknown marking keys {sorted(unknown)}; "
+            f"known keys are {list(MARKING_KEYS)}"
+        )
+    return MarkingSpec(
+        brand=str(block.get("brand", "")),
+        calibre=str(block.get("calibre", "")),
+        detail=str(block.get("detail", "")),
+        font_size=float(block.get("font_size", MarkingSpec.font_size)),
+    )
+
+
+def marking_for(variant: Variant, spec: CartridgeSpec) -> MarkingSpec:
+    """Fill in what the variant left blank, from the variant and the cartridge.
+
+    The same convenience `stamp_for` provides, and the same reasoning: a maker
+    prints its own name and the gauge on every shell it loads, so repeating
+    both for each one would be noise. What it does NOT fill in is the load --
+    "00 BUCK" and the rest -- because a case is identical whatever is loaded
+    into it, and that is exactly why the case has no projectile field. A
+    variant that wants a line there says so with `detail`.
+    """
+    import dataclasses
+
+    brand = variant.marking.brand or variant.stamp.manufacturer
+    calibre = variant.marking.calibre or variant.stamp.calibre or spec.name.upper()
+    return dataclasses.replace(variant.marking, brand=brand, calibre=calibre)

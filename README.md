@@ -100,7 +100,8 @@ cosmetic.
 
 ## What it produces
 
-Fifteen cartridges, nine projectile types, eleven manufacturers.
+Twenty-five cartridges, ten projectile types, nine shotshell payloads, four primer
+sizes and nineteen manufacturers.
 
 **Western commercial and NATO**
 
@@ -115,6 +116,13 @@ Fifteen cartridges, nine projectile types, eleven manufacturers.
 | .308 Winchester | rimless bottleneck | large | FMJ, SP, BT, JHP, AP |
 | .30-06 Springfield | rimless bottleneck | large | FMJ, AP, tracer, SP, BT |
 | 5.7×28mm | **rebated** bottleneck | small | FMJ, AP, BT, JHP |
+| .40 S&W | rimless straight | small | FMJ, JHP, frangible |
+| 7.92×57mm Mauser | rimless bottleneck | large | FMJ, AP, tracer, SP |
+| .338 Lapua Magnum | rimless bottleneck | large | FMJ, JHP, BT, AP |
+| .50 BMG | rimless bottleneck | **#35 arsenal** | FMJ, AP, tracer, BT |
+| .300 Winchester Magnum | **belted** bottleneck | large | FMJ, SP, BT, JHP |
+| .458 Winchester Magnum | **belted** straight | large | SP, solid |
+| .700 Nitro Express | rimmed | large | SP, solid |
 
 **Soviet and Russian**
 
@@ -132,17 +140,32 @@ Fifteen cartridges, nine projectile types, eleven manufacturers.
 | 7.7×58mm Arisaka | rimless bottleneck | large | FMJ, AP, tracer |
 | 6.5×50mmSR Arisaka | **semi-rimmed** bottleneck | large | FMJ, SP |
 
+**Shotshells**
+
+A different *construction* rather than another family: a plastic hull on a brass head,
+a base wad, a battery-cup primer, and a folded or rolled crimp over a payload that is
+not a projectile. The family is still `rimmed`, which is dimensionally true.
+
+| Cartridge | Primer | Loads |
+|---|---|---|
+| 12 Gauge 2¾in | 209 | 00 buck, #4 buck, birdshot, slug, flare, bean bag, rubber baton |
+| 12 Gauge 3in Magnum | 209 | 00 buck magnum, birdshot, slug |
+| 26.5mm Signal Flare | 209 | flare |
+
 Which loads exist is listed per cartridge in `manifest.toml` rather than taken as a
 cross product: there is no .38 Special armour piercing, no 5.56 wadcutter, and
 Federal has never stamped a 5.8×42.
 
-Four of these exercise paths nothing else does. **.22 LR is rimfire** — no primer
-pocket, no flash hole, no primer model, and a round that is two objects rather than
-three — and it uses a **heeled** bullet whose visible body is as wide as the outside
-of the case. **5.7×28** is rebated: its rim is *narrower* than its body, so the
-widest point of the case is not the rim. **7.62×54mmR** is rimmed *and* bottlenecked,
-and **6.5×50 Arisaka** is semi-rimmed, a small rim standing proud of an extractor
-groove.
+Several exercise paths nothing else does. **.22 LR is rimfire** — no primer pocket,
+no flash hole, no primer model, and a round that is two objects rather than three —
+and it uses a **heeled** bullet whose visible body is as wide as the outside of the
+case. **5.7×28** is rebated: its rim is *narrower* than its body, so the widest point
+of the case is not the rim. **7.62×54mmR** is rimmed *and* bottlenecked, and
+**6.5×50 Arisaka** is semi-rimmed, a small rim standing proud of an extractor groove.
+The two **Winchester Magnums** are belted: a raised band at rim diameter sitting just
+forward of the groove, which the case headspaces on. **.50 BMG** takes an arsenal
+primer that is neither of the two standard sizes. And the **12 gauge** is the second
+case archetype outright.
 
 ```
 9x19_case_federal_lod0.obj          case alone, hollow, with primer pocket and flash hole
@@ -151,6 +174,12 @@ groove.
 9x19_headstamp_federal.png          headstamp height map
 9x19_headstamp_federal_normal.png   derived normal map
 primer_small_lod0.obj               shared across every cartridge of that primer size
+
+12ga_case_federal-shell_lod0.obj    hull and crimp, as two groups
+12ga_payload_00buck_lod0.obj        nine lead spheres, positioned in the hull
+12ga_wad_00buck_lod0.obj            the shot cup under them
+12ga_round_00buck_federal-shell_lod0.obj   all five groups
+12ga_marking_federal-shell.png      what is printed down the side of the hull
 ```
 
 `lod0` is the high-poly variant, `lod1` the low-poly one.
@@ -170,9 +199,18 @@ why the filename slug is stored explicitly rather than derived.
 
 ## Not built yet
 
-Fired-case variants, soot, skiving on hollow points, texture atlasing, and the belted
-and rebated-rim case families. All have reserved slots in the naming scheme and spec
-format, so none is blocked.
+Fired-case variants, soot, skiving on hollow points, wad petal slits, and texture
+atlasing. All have reserved slots in the naming scheme and spec format, so none is
+blocked.
+
+One thing is deliberately *not* on that list. A **40×46mm baton round** was scoped and
+then left out, because it fits neither archetype and forcing it in would have meant
+weakening three checks that guard everything else. As a metallic cartridge its
+projectile is a foam cylinder at about 0.7 g/cm³ — against a bullet-density band of
+7.0 to 11.4 — and it protrudes 53 mm from a 46 mm case, which is not an ogive
+beginning at the case mouth. As a shotshell it protrudes at all, and a crimped shell
+by definition does not. It is a launcher round rather than a cartridge, and it would
+want a third construction rather than a bent version of either existing one.
 
 **Belted** is the one case family still missing — .300 Win Mag, .375 H&H. Structurally
 it is an extractor groove inverted: a raised band placed by the same start/end/diameter

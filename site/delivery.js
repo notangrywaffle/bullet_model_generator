@@ -25,10 +25,20 @@ const decoder = new TextDecoder();
 /**
  * Build the entry list for a delivery archive.
  *
- * `files` is the bundle's `Map` of name to bytes, `maps` the two rendered PNGs
- * (omit for a cartridge with no headstamp, e.g. rimfire).
+ * `files` is the bundle's `Map` of name to bytes, `maps` the two rendered
+ * headstamp PNGs (omit for a cartridge with no headstamp, e.g. rimfire), and
+ * `marking` the one rendered body map (omit for anything that is not a
+ * shotshell -- a metallic case has no printed side).
  */
-export function assembleDelivery({ manifest, files, finish, slug, name, maps }) {
+export function assembleDelivery({
+  manifest,
+  files,
+  finish,
+  slug,
+  name,
+  maps,
+  marking,
+}) {
   const mtls = manifest.mtl[finish];
   if (!mtls) {
     throw new Error(`bundle carries no MTL for finish "${finish}"`);
@@ -53,6 +63,10 @@ export function assembleDelivery({ manifest, files, finish, slug, name, maps }) 
     // No stamp means no map to point at. Deleting the matched line keeps this
     // side ignorant of where the line goes; appending one would not.
     if (!maps) mtl = mtl.replace(/^bump .*\n/m, '');
+    // Same reasoning for the printed band: deleting the matched line keeps
+    // this side ignorant of where the line goes, where appending one would
+    // have to know.
+    if (!marking) mtl = mtl.replace(/^map_Kd .*\n/m, '');
     entries.push({ name: `${stem}.mtl`, data: mtl });
   }
 
@@ -64,6 +78,13 @@ export function assembleDelivery({ manifest, files, finish, slug, name, maps }) 
     entries.push({
       name: manifest.headstamp.normal.replaceAll(TOKEN, slug),
       data: maps.normal,
+    });
+  }
+
+  if (marking && manifest.marking) {
+    entries.push({
+      name: manifest.marking.map.replaceAll(TOKEN, slug),
+      data: marking,
     });
   }
 

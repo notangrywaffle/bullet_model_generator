@@ -14,20 +14,25 @@ from bulletgen import mesh as M
 from bulletgen.assembly import build_case, build_primer, build_projectile, build_round
 from bulletgen.lathe import LOD_SETTINGS
 from bulletgen.projectiles import projectile_length
-from bulletgen.specs.loader import (
-    load_cartridges,
-    load_primers,
-    load_projectile_types,
+from bulletgen.specs.loader import load_cartridges, load_loads, load_primers
+from .loads import (
+    ALL_PAIR_IDS,
+    ALL_PAIRS,
+    LOADS,
+    METALLIC,
+    PAIR_IDS,
+    PAIRS,
+    assemble,
+    representative,
 )
 
 CARTRIDGES = load_cartridges()
 PRIMERS = load_primers()
-TYPES = load_projectile_types()
+TYPES = load_loads()
 
 TOLERANCE_MM = 0.01
 
 CARTRIDGE_IDS = sorted(CARTRIDGES)
-TYPE_IDS = sorted(TYPES)
 
 
 def _primer_for(slug):
@@ -36,14 +41,27 @@ def _primer_for(slug):
 
 
 def all_models():
-    """Every model the generator can produce, for the invariant sweeps."""
-    for slug, spec in CARTRIDGES.items():
+    """Every model the generator is actually asked to produce.
+
+    Driven by the manifest rather than by the cross product of cartridges and
+    types: not every type exists for every cartridge, and building the ones
+    that do not is at best wasted work and at worst a test failure for a model
+    nobody wants. See `tests/loads.py`.
+    """
+    from bulletgen.assembly import build_payload, build_wad
+
+    for slug, types in LOADS.items():
+        spec = CARTRIDGES[slug]
         primer = _primer_for(slug)
         for lod in LOD_SETTINGS:
             yield build_case(spec, primer, lod)
-            for ptype in TYPES.values():
-                yield build_projectile(spec, ptype, lod)
-                yield build_round(spec, primer, ptype, lod)
+            for load in types:
+                if spec.is_shotshell:
+                    yield build_payload(spec, TYPES[load], lod)
+                    yield build_wad(spec, TYPES[load], lod)
+                else:
+                    yield build_projectile(spec, TYPES[load], lod)
+                yield assemble(slug, lod, load)
     for primer in PRIMERS.values():
         for lod in LOD_SETTINGS:
             yield build_primer(primer, lod)
@@ -60,20 +78,23 @@ ALL_IDS = [m.name.stem for m in ALL]
 @pytest.mark.parametrize("lod", sorted(LOD_SETTINGS))
 def test_case_matches_published_dimensions(slug, lod):
     spec = CARTRIDGES[slug]
-    mesh = build_case(spec, _primer_for(slug), lod).meshes[0]
+    # Merged, not the first group: a star-crimped shell's hull stops where the
+    # fold begins and a separate cap finishes it, so measuring one mesh would
+    # report the case four millimetres short.
+    mesh = M.merge(build_case(spec, _primer_for(slug), lod).meshes)
     lo, hi = mesh.bounds()
 
     assert hi[2] - lo[2] == pytest.approx(spec.value("case_length"), abs=TOLERANCE_MM)
     assert lo[2] == pytest.approx(0.0, abs=TOLERANCE_MM), "case head sits at z = 0"
     # The widest point of a case is its rim -- unless the rim is rebated, in
-    # which case it is deliberately the narrower of the two and the body wins.
-    # 5.7x28 is the one that made this distinction necessary.
-    widest = max(spec.value("rim_diameter"), spec.value("base_diameter"))
-    assert hi[0] - lo[0] == pytest.approx(widest, abs=TOLERANCE_MM)
+    # which case it is deliberately the narrower of the two and the body wins,
+    # or the case is belted, where the band can stand proudest of all. 5.7x28
+    # made the distinction necessary and the spec now owns the rule, so this
+    # test and `cases._sanity_check` cannot drift apart.
+    assert hi[0] - lo[0] == pytest.approx(spec.widest_diameter, abs=TOLERANCE_MM)
 
 
-@pytest.mark.parametrize("slug", CARTRIDGE_IDS)
-@pytest.mark.parametrize("ptype", TYPE_IDS)
+@pytest.mark.parametrize("slug,ptype", PAIRS, ids=PAIR_IDS)
 def test_projectile_matches_published_diameter_and_length(slug, ptype):
     spec = CARTRIDGES[slug]
     mesh = build_projectile(spec, TYPES[ptype], 0).meshes[0]
@@ -93,7 +114,7 @@ def test_projectile_matches_published_diameter_and_length(slug, ptype):
 @pytest.mark.parametrize("lod", sorted(LOD_SETTINGS))
 def test_assembled_round_matches_published_overall_length(slug, lod):
     spec = CARTRIDGES[slug]
-    model = build_round(spec, _primer_for(slug), TYPES["fmj"], lod)
+    model = assemble(slug, lod)
     zs = [v[2] for mesh in model.meshes for v in mesh.vertices]
     assert max(zs) - min(zs) == pytest.approx(
         spec.value("overall_length"), abs=TOLERANCE_MM
@@ -104,7 +125,7 @@ def test_assembled_round_matches_published_overall_length(slug, lod):
 def test_primer_seats_inside_its_pocket(slug):
     spec = CARTRIDGES[slug]
     primer = _primer_for(slug)
-    model = build_round(spec, primer, TYPES["fmj"], 0)
+    model = assemble(slug, 0)
 
     if primer is None:
         # Rimfire: the priming compound is spun into the rim, so there is no
@@ -123,7 +144,7 @@ def test_primer_seats_inside_its_pocket(slug):
     assert hi[0] - lo[0] == pytest.approx(primer.value("diameter"), abs=TOLERANCE_MM)
 
 
-@pytest.mark.parametrize("slug", CARTRIDGE_IDS)
+@pytest.mark.parametrize("slug", METALLIC)
 def test_projectile_tapers_from_the_case_mouth_upward(slug):
     """No bare cylinder should show above the mouth on a loaded round.
 
@@ -132,7 +153,7 @@ def test_projectile_tapers_from_the_case_mouth_upward(slug):
     be narrower than full diameter, and it must keep narrowing.
     """
     spec = CARTRIDGES[slug]
-    model = build_round(spec, _primer_for(slug), TYPES["fmj"], 0)
+    model = assemble(slug, 0)
     projectile = next(m for m in model.meshes if "projectile" in m.name)
     mouth_z = spec.value("case_length")
     full_r = spec.value("bullet_diameter") / 2.0
@@ -183,10 +204,10 @@ def test_projectile_tapers_from_the_case_mouth_upward(slug):
     )
 
 
-@pytest.mark.parametrize("slug", CARTRIDGE_IDS)
+@pytest.mark.parametrize("slug", METALLIC)
 def test_projectile_seats_inside_the_case_mouth(slug):
     spec = CARTRIDGES[slug]
-    model = build_round(spec, _primer_for(slug), TYPES["fmj"], 0)
+    model = assemble(slug, 0)
     projectile = next(m for m in model.meshes if "projectile" in m.name)
     lo, _ = projectile.bounds()
     assert 0 < lo[2] < spec.value("case_length"), (
@@ -239,8 +260,8 @@ def test_uvs_and_normals_are_present_and_parallel(model):
 def test_low_poly_stays_within_budget_and_keeps_its_shape(slug):
     spec = CARTRIDGES[slug]
     primer = _primer_for(slug)
-    high = build_round(spec, primer, TYPES["fmj"], 0)
-    low = build_round(spec, primer, TYPES["fmj"], 1)
+    high = assemble(slug, 0)
+    low = assemble(slug, 1)
 
     assert low.triangle_count < high.triangle_count / 4
     assert low.triangle_count <= 1500, "lod1 should stay cheap"
@@ -272,15 +293,28 @@ def test_case_interior_is_hollow(slug):
 # -- materials ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("slug", CARTRIDGE_IDS)
-def test_projectile_regions_are_tagged(slug):
-    spec = CARTRIDGES[slug]
-    fmj = build_projectile(spec, TYPES["fmj"], 0).meshes[0]
-    # Standard FMJ shows lead at the base and jacket everywhere else.
-    assert set(fmj.materials) == {"copper", "lead"}
+@pytest.mark.parametrize("slug,ptype", PAIRS, ids=PAIR_IDS)
+def test_projectile_regions_are_tagged(slug, ptype):
+    # Every region the type declares must appear on the mesh, and no others.
+    # Regions come free from the profile -- a point tags every face generated
+    # forward of it -- so a missing one means a point lost its material rather
+    # than anything more interesting.
+    declared = TYPES[ptype]
+    mesh = build_projectile(CARTRIDGES[slug], declared, 0).meshes[0]
+    expected = {declared.body_material, declared.base_material}
+    if declared.tip_material:
+        expected.add(declared.tip_material)
+    assert set(mesh.materials) == expected
 
-    ap = build_projectile(spec, TYPES["ap"], 0).meshes[0]
-    assert "tip-black" in ap.materials, "armour piercing carries a black tip"
+
+@pytest.mark.parametrize(
+    "slug", sorted(s for s, types in LOADS.items() if "ap" in types)
+)
+def test_armour_piercing_carries_a_black_tip_and_a_steel_core(slug):
+    # Tip colour coding is convention with meaning, not decoration: black is
+    # armour piercing in US practice.
+    ap = build_projectile(CARTRIDGES[slug], TYPES["ap"], 0).meshes[0]
+    assert "tip-black" in ap.materials
     assert "steel" in ap.materials
 
 
@@ -289,18 +323,39 @@ def test_projectile_regions_are_tagged(slug):
 
 def _all_profiles():
     from bulletgen.cases import GROOVE_STYLES, build_case_profile
+    from bulletgen.payloads import build_column_profile, build_lathe_profile
+    from bulletgen.payloads import build_wad_profile
     from bulletgen.primers import build_primer_profile
     from bulletgen.projectiles import build_projectile_profile
+    from bulletgen.shotshell import CRIMPS, build_hull_profile
+    from bulletgen.specs.loader import FORM_COLUMN, FORM_LATHE
 
     for slug, spec in CARTRIDGES.items():
         primer = _primer_for(slug)
         for style in sorted(GROOVE_STYLES):
-            yield f"{slug}/case/{style}", build_case_profile(spec, primer, style)
-        for ptype in TYPES.values():
-            yield (
-                f"{slug}/projectile/{ptype.slug}",
-                build_projectile_profile(spec, ptype),
-            )
+            if spec.is_shotshell:
+                for fold in CRIMPS:
+                    yield (
+                        f"{slug}/hull/{style}/{fold}",
+                        build_hull_profile(spec, primer, style, fold),
+                    )
+            else:
+                yield f"{slug}/case/{style}", build_case_profile(spec, primer, style)
+        for load in LOADS[slug]:
+            chosen = TYPES[load]
+            if not spec.is_shotshell:
+                yield (
+                    f"{slug}/projectile/{load}",
+                    build_projectile_profile(spec, chosen),
+                )
+                continue
+            # Pellets have no profile at all -- that is the whole reason they
+            # need their own generator -- so only the other two forms appear.
+            yield f"{slug}/wad/{load}", build_wad_profile(spec, chosen)
+            if chosen.form == FORM_LATHE:
+                yield f"{slug}/payload/{load}", build_lathe_profile(spec, chosen)
+            elif chosen.form == FORM_COLUMN:
+                yield f"{slug}/payload/{load}", build_column_profile(spec, chosen)
     for primer in PRIMERS.values():
         yield f"primer/{primer.slug}", build_primer_profile(primer)
 

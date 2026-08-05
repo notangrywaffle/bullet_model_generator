@@ -146,6 +146,40 @@ def test_the_full_set_is_split_into_servable_pieces(site):
     assert any(n.endswith(".png") for n in names), "headstamp maps are missing"
 
 
+def test_every_delivery_filename_lands_in_a_piece():
+    """`_piece_for` must accept every name shape the set can contain.
+
+    No fixture, because this is about names rather than bytes -- and because
+    the fixture builds one metallic cartridge, which is exactly how a shotshell
+    slipped past. The marking map is not a `ModelName`: like the headstamp it
+    carries a variant and no LOD, so `ModelName.parse` rejects it, and the
+    build failed on the first 12-gauge with `has no lod field`.
+
+    A map belongs with the case it is painted on, so both maps and the case
+    have to agree on a piece -- otherwise the browser stitches a set whose
+    MTL references a texture in a file it never fetched.
+    """
+    from bulletgen.naming import headstamp_filename, marking_filename
+    from bulletgen.site import PRIMERS_PIECE, _piece_for
+
+    case = _piece_for("12ga_case_federal-shell_lod0.obj")
+    assert case == "12ga_federal-shell.zip"
+
+    for name in (
+        headstamp_filename("12ga", "federal-shell"),
+        headstamp_filename("12ga", "federal-shell", kind="normal"),
+        marking_filename("12ga", "federal-shell"),
+        "12ga_round_00buck_federal-shell_lod0.obj",
+    ):
+        assert _piece_for(name) == case, f"{name} was split away from its case"
+
+    # Shared parts stay shared: a payload and a wad carry no variant, so they
+    # belong to the cartridge rather than to one manufacturer.
+    for name in ("12ga_payload_00buck_lod0.obj", "12ga_wad_00buck_lod0.obj"):
+        assert _piece_for(name) == "12ga_projectiles.zip"
+    assert _piece_for("primer_209_lod0.obj") == PRIMERS_PIECE
+
+
 def test_the_catalogue_points_at_the_piece_index(site):
     from bulletgen.site import FULL_ARCHIVE
 

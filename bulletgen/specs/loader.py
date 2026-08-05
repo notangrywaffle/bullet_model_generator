@@ -23,11 +23,27 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 CARTRIDGES_PATH = os.path.join(_HERE, "cartridges.toml")
 PRIMERS_PATH = os.path.join(_HERE, "primers.toml")
 PROJECTILES_PATH = os.path.join(_HERE, "projectiles.toml")
+PAYLOADS_PATH = os.path.join(_HERE, "payloads.toml")
 
 NOSE_OGIVE = "ogive"
 NOSE_HOLLOW = "hollow"
 NOSE_FLAT = "flat"
 NOSE_SHAPES = (NOSE_OGIVE, NOSE_HOLLOW, NOSE_FLAT)
+
+# -- payload forms --------------------------------------------------------
+#
+# What a shotshell is loaded with, and specifically how its geometry is made.
+# See specs/payloads.toml for why these are not projectile types.
+
+FORM_LATHE = "lathe"      # a surface of revolution, like everything else
+FORM_PELLETS = "pellets"  # N spheres: the one payload that is not a revolve
+FORM_COLUMN = "column"    # a cylinder standing in for shot too fine to model
+FORMS = (FORM_LATHE, FORM_PELLETS, FORM_COLUMN)
+
+WAD_CUP = "cup"    # a shot cup, holding pellets together down the barrel
+WAD_POST = "post"  # a gas seal on a post, under a slug
+WAD_SEAL = "seal"  # a plain gas seal and nothing more
+WADS = (WAD_CUP, WAD_POST, WAD_SEAL)
 
 # -- case families --------------------------------------------------------
 #
@@ -56,6 +72,12 @@ BODY_BOTTLENECK = "bottleneck"
 RIM_LEVEL = "level"      # rimless: the rim is the body, give or take a hair
 RIM_PROUD = "proud"      # rimmed and semi-rimmed
 RIM_REBATED = "rebated"  # narrower than the body -- 5.7x28, .50 Beowulf
+#: Belted magnums. The rim is not a flange: the head carries a raised band just
+#: forward of the extractor groove, at rim diameter, and the case headspaces on
+#: the front of it. Distinct from `proud` because the extractor groove is still
+#: there and still doing the extracting -- a rimmed case has neither -- and
+#: because a spec claiming this must actually carry `belt_diameter`.
+RIM_BELTED = "belted"    # .300 Win Mag, .458 Win Mag, the H&H family
 
 #: A rimless rim is not exactly flush: 9x19 is 9.96 against a 9.93 base. This
 #: is the line between "that is just how a rimless case is drawn" and "this
@@ -69,6 +91,8 @@ FAMILY_RIMMED = "rimmed"
 FAMILY_RIMMED_BOTTLENECK = "rimmed-bottleneck"
 FAMILY_SEMI_RIMMED_BOTTLENECK = "semi-rimmed-bottleneck"
 FAMILY_REBATED_BOTTLENECK = "rebated-bottleneck"
+FAMILY_BELTED_STRAIGHT = "belted-straight"
+FAMILY_BELTED_BOTTLENECK = "belted-bottleneck"
 
 #: family -> (head shape, body shape, where the rim sits)
 FAMILY_SHAPES = {
@@ -80,9 +104,32 @@ FAMILY_SHAPES = {
     # geometrically a rimless head, with the rim standing further proud.
     FAMILY_SEMI_RIMMED_BOTTLENECK: (HEAD_GROOVED, BODY_BOTTLENECK, RIM_PROUD),
     FAMILY_REBATED_BOTTLENECK: (HEAD_GROOVED, BODY_BOTTLENECK, RIM_REBATED),
+    # Belted magnums keep the extractor groove and add a raised band in front of
+    # it, so like semi-rimmed they are a grooved head with something extra --
+    # the difference is that the extra is a band with a length, not just a
+    # bigger number for the rim.
+    FAMILY_BELTED_STRAIGHT: (HEAD_GROOVED, BODY_STRAIGHT, RIM_BELTED),
+    FAMILY_BELTED_BOTTLENECK: (HEAD_GROOVED, BODY_BOTTLENECK, RIM_BELTED),
 }
 
 FAMILIES = tuple(FAMILY_SHAPES)
+
+# -- construction ---------------------------------------------------------
+#
+# The head/body/rim decomposition above describes a DRAWN METALLIC CASE, and it
+# describes every one of them. A shotshell is not a variation on that: it is a
+# plastic tube on a metal head, closed with a folded crimp over a payload that
+# is not a projectile. None of the three columns has an answer for it.
+#
+# So construction is a fourth, orthogonal axis rather than another family. A
+# 12-gauge still declares `family = "rimmed"`, which is dimensionally true --
+# its rim stands 8% proud of its head -- and that keeps the head shape, the
+# groove styles and the rim validation working exactly as they do for a .38
+# Special. What changes is which dimensions exist and how the walls are drawn.
+
+CONSTRUCTION_METALLIC = "metallic"
+CONSTRUCTION_SHOTSHELL = "shotshell"
+CONSTRUCTIONS = (CONSTRUCTION_METALLIC, CONSTRUCTION_SHOTSHELL)
 
 NO_PRIMER = "none"
 
@@ -99,6 +146,14 @@ class CartridgeSpec:
     primer: str
     published: Dict[str, float] = field(default_factory=dict)
     modelled: Dict[str, float] = field(default_factory=dict)
+    construction: str = CONSTRUCTION_METALLIC
+    #: How a shotshell's mouth is closed, when nothing says otherwise. A star
+    #: fold is right for shot and wrong for anything solid, and the standalone
+    #: case model has no payload to ask -- so the cartridge carries the default
+    #: and a loaded round overrides it from what it is loaded with. Validated in
+    #: `shotshell.get_crimp` rather than here, to keep the loader from importing
+    #: the geometry it describes.
+    default_crimp: str = "star"
 
     def value(self, key: str) -> float:
         """Fetch a dimension from either block, published taking precedence."""
@@ -162,6 +217,35 @@ class CartridgeSpec:
         return self.body_shape == BODY_BOTTLENECK
 
     @property
+    def is_belted(self) -> bool:
+        return self.rim_position == RIM_BELTED
+
+    @property
+    def is_shotshell(self) -> bool:
+        """A plastic hull on a metal head, rather than a drawn brass case.
+
+        Branch on this for anything that assumes a seated projectile: a shell
+        has a payload instead, and much of what a metallic spec publishes --
+        bullet and neck diameter, an overall length longer than the case --
+        simply does not exist for one.
+        """
+        return self.construction == CONSTRUCTION_SHOTSHELL
+
+    @property
+    def widest_diameter(self) -> float:
+        """The widest point of the case, which is not always its rim.
+
+        On a rebated case it is the body (5.7x28's rim is narrower than its
+        base); on a belted case it is the belt. Both the profile sanity check
+        and the dimensional tests measure against this rather than assuming the
+        rim wins, because a case that is widest somewhere unexpected is exactly
+        the kind of thing a bounding-box test is for.
+        """
+        widest = max(self.value("rim_diameter"), self.value("base_diameter"))
+        belt = self.get("belt_diameter")
+        return max(widest, belt) if belt is not None else widest
+
+    @property
     def gripped_diameter(self) -> float:
         """The diameter the case mouth actually closes on.
 
@@ -200,6 +284,13 @@ class PrimerSpec:
         if key in self.modelled:
             return float(self.modelled[key])
         raise SpecError(f"primer {self.slug!r} has no dimension {key!r}")
+
+    def get(self, key: str, default: Optional[float] = None) -> Optional[float]:
+        """Like `value`, but for dimensions only some primers carry."""
+        try:
+            return self.value(key)
+        except SpecError:
+            return default
 
 
 @dataclass(frozen=True)
@@ -254,6 +345,12 @@ def load_cartridges(path: str = CARTRIDGES_PATH) -> Dict[str, CartridgeSpec]:
             raise SpecError(
                 f"cartridge {slug!r} has family {family!r}, expected one of {FAMILIES}"
             )
+        construction = block.get("construction", CONSTRUCTION_METALLIC)
+        if construction not in CONSTRUCTIONS:
+            raise SpecError(
+                f"cartridge {slug!r} has construction {construction!r}, expected "
+                f"one of {CONSTRUCTIONS}"
+            )
         spec = CartridgeSpec(
             slug=slug,
             name=block.get("name", slug),
@@ -261,6 +358,8 @@ def load_cartridges(path: str = CARTRIDGES_PATH) -> Dict[str, CartridgeSpec]:
             primer=block.get("primer", NO_PRIMER),
             published=_numeric(block.get("published", {})),
             modelled=_numeric(block.get("modelled", {})),
+            construction=construction,
+            default_crimp=block.get("crimp", "star"),
         )
         _validate_cartridge(spec)
         out[slug] = spec
@@ -279,33 +378,130 @@ _REQUIRED = (
     "overall_length",
 )
 
+#: A shell has no bullet and no neck; what it has instead is a bore, a brass
+#: head of some height, a base wad and a crimp. The head dimensions are shared
+#: with the metallic list because a 12-gauge really does have a rim standing
+#: proud of a head, and that half of the geometry is identical.
+_REQUIRED_SHOTSHELL = (
+    "bore_diameter",
+    "base_diameter",
+    "rim_diameter",
+    "rim_thickness",
+    "case_length",
+    "overall_length",
+    "head_height",
+    "hull_wall_thickness",
+    "base_wad_height",
+    "crimp_start",
+)
+
+
+def _validate_belt(spec: CartridgeSpec, rim: float, base: float) -> None:
+    """A belted family must actually carry a belt, and it must be a band.
+
+    The whole reason belted is its own rim position rather than `proud` is that
+    the claim carries obligations a number alone cannot: a belt has a length,
+    sits forward of the extractor groove, and steps back down to the body. A
+    spec that says `belted` and gives no `belt_diameter` would otherwise build a
+    perfectly good rimless case and be silently the wrong cartridge, which is
+    exactly the failure the family labels exist to catch.
+    """
+    belt = spec.get("belt_diameter")
+    if belt is None:
+        raise SpecError(
+            f"{spec.slug}: family {spec.family!r} claims a belt, but no "
+            f"belt_diameter is given"
+        )
+    if belt <= base * (1 + RIM_TOLERANCE):
+        raise SpecError(
+            f"{spec.slug}: belt {belt} is not meaningfully wider than base "
+            f"{base}, so there is no band to raise"
+        )
+    # The rim and the belt are the same feature on these cases: the band runs
+    # from the head face forward, and the extractor groove is cut into it.
+    if abs(rim - belt) > belt * RIM_TOLERANCE:
+        raise SpecError(
+            f"{spec.slug}: rim {rim} and belt {belt} differ by more than "
+            f"{RIM_TOLERANCE:.0%}; on a belted case they are one feature"
+        )
+    belt_end = spec.get("belt_end")
+    groove_end = spec.get("groove_end")
+    if belt_end is None or spec.get("belt_step") is None:
+        raise SpecError(f"{spec.slug}: a belt needs both belt_end and belt_step")
+    if groove_end is not None and belt_end <= groove_end:
+        raise SpecError(
+            f"{spec.slug}: belt ends at {belt_end}mm, at or before the extractor "
+            f"groove ends at {groove_end}mm -- the belt sits forward of the groove"
+        )
+
+
+def _validate_shotshell(spec: CartridgeSpec) -> None:
+    """The projectile-shaped invariants, restated for a hull.
+
+    Every check here replaces one that assumes a seated bullet. The load-bearing
+    difference is the overall length: on a metallic round it must EXCEED the
+    case, because the projectile sticks out. A crimp does the opposite -- folding
+    the mouth shut makes the shell shorter than the tube it was made from -- so
+    the loaded height and the case height are the same number, and the
+    uncrimped hull length is recorded separately as what the "2 3/4 inch"
+    designation actually names.
+    """
+    for key in _REQUIRED_SHOTSHELL:
+        spec.value(key)
+
+    if spec.value("overall_length") != spec.value("case_length"):
+        raise SpecError(
+            f"{spec.slug}: a crimped shell has nothing protruding, so its overall "
+            f"length and case length are the same measurement"
+        )
+    hull_length = spec.get("hull_length")
+    if hull_length is not None and hull_length <= spec.value("case_length"):
+        raise SpecError(
+            f"{spec.slug}: hull length {hull_length}mm is not longer than the "
+            f"crimped shell ({spec.value('case_length')}mm) -- crimping shortens it"
+        )
+    wall = spec.value("hull_wall_thickness")
+    if wall * 2 >= spec.value("bore_diameter"):
+        raise SpecError(f"{spec.slug}: hull walls meet in the middle")
+    crimp_start = spec.value("crimp_start")
+    if not spec.value("base_wad_height") < crimp_start < spec.value("case_length"):
+        raise SpecError(
+            f"{spec.slug}: the crimp must begin above the base wad and below the "
+            f"top of the shell"
+        )
+    if spec.value("head_height") >= crimp_start:
+        raise SpecError(f"{spec.slug}: the brass head reaches into the crimp")
+
 
 def _validate_cartridge(spec: CartridgeSpec) -> None:
-    for key in _REQUIRED:
-        spec.value(key)  # raises if absent
+    if spec.is_shotshell:
+        _validate_shotshell(spec)
+    else:
+        for key in _REQUIRED:
+            spec.value(key)  # raises if absent
 
-    if spec.value("overall_length") <= spec.value("case_length"):
-        raise SpecError(
-            f"{spec.slug}: overall length must exceed case length, or the "
-            f"projectile would be fully inside the case"
-        )
-    if spec.mouth_wall_thickness <= 0:
-        what = "the bullet heel" if spec.is_heeled else "bullet diameter"
-        raise SpecError(
-            f"{spec.slug}: neck diameter must exceed {what}, else the case has "
-            f"no wall at the mouth"
-        )
-    if spec.is_heeled:
-        if spec.get("projectile_heel_length") is None:
+        if spec.value("overall_length") <= spec.value("case_length"):
             raise SpecError(
-                f"{spec.slug}: a heeled bullet needs projectile_heel_length as "
-                f"well as projectile_heel_diameter"
+                f"{spec.slug}: overall length must exceed case length, or the "
+                f"projectile would be fully inside the case"
             )
-        if spec.get("projectile_boat_tail_length"):
+        if spec.mouth_wall_thickness <= 0:
+            what = "the bullet heel" if spec.is_heeled else "bullet diameter"
             raise SpecError(
-                f"{spec.slug}: a heeled bullet has a flat base; a boat tail on "
-                f"one would be a shape that does not exist"
+                f"{spec.slug}: neck diameter must exceed {what}, else the case has "
+                f"no wall at the mouth"
             )
+        if spec.is_heeled:
+            if spec.get("projectile_heel_length") is None:
+                raise SpecError(
+                    f"{spec.slug}: a heeled bullet needs projectile_heel_length as "
+                    f"well as projectile_heel_diameter"
+                )
+            if spec.get("projectile_boat_tail_length"):
+                raise SpecError(
+                    f"{spec.slug}: a heeled bullet has a flat base; a boat tail on "
+                    f"one would be a shape that does not exist"
+                )
     # The family label is a claim about where the rim sits, so check it. This
     # is the only thing distinguishing rimless from semi-rimmed from rebated --
     # they share a head shape and differ by a number, so a mislabelled spec
@@ -329,6 +525,8 @@ def _validate_cartridge(spec: CartridgeSpec) -> None:
             f"{RIM_TOLERANCE:.0%}, so this is not a rimless case -- did you mean "
             f"a semi-rimmed or rebated family?"
         )
+    if position == RIM_BELTED:
+        _validate_belt(spec, rim, base)
 
     if spec.head_shape == HEAD_GROOVED:
         # The groove is cut below whichever of rim and body is narrower, or
@@ -346,10 +544,12 @@ def _validate_cartridge(spec: CartridgeSpec) -> None:
         if spec.value("shoulder_diameter") <= spec.value("neck_diameter"):
             raise SpecError(f"{spec.slug}: shoulder must be wider than the neck")
 
-    # The interior has to fit inside the case.
-    head_stack = spec.value("web_thickness")
-    if head_stack >= spec.value("case_length"):
-        raise SpecError(f"{spec.slug}: web thickness exceeds the case length")
+    # The interior has to fit inside the case. A shell has a base wad where a
+    # metallic case has a web, and its height is checked against the crimp in
+    # `_validate_shotshell` -- a tighter bound than the case length.
+    if not spec.is_shotshell:
+        if spec.value("web_thickness") >= spec.value("case_length"):
+            raise SpecError(f"{spec.slug}: web thickness exceeds the case length")
 
     if spec.get("projectile_length") is not None:
         if spec.nose_length >= spec.value("projectile_length"):
@@ -456,3 +656,146 @@ def load_primers(path: str = PRIMERS_PATH) -> Dict[str, PrimerSpec]:
     if not out:
         raise SpecError(f"no primers found in {path}")
     return out
+
+
+@dataclass(frozen=True)
+class Payload:
+    """What a shotshell carries. Dimensions that scale come from the shell."""
+
+    slug: str
+    name: str
+    form: str
+    material: str
+    wad: str
+    crimp: str
+    nominal_grains: float
+    density_g_cm3: float
+    #: pellets and column
+    pellet_diameter: float = 0.0
+    pellet_count: int = 0
+    #: lathe
+    diameter_fraction: float = 0.0
+    length: float = 0.0
+    nose_fraction: float = 0.0
+    cavity_mouth_fraction: float = 0.0
+    cavity_depth_fraction: float = 0.0
+
+    @property
+    def is_hollow(self) -> bool:
+        return bool(self.cavity_mouth_fraction and self.cavity_depth_fraction)
+
+
+def load_payloads(path: str = PAYLOADS_PATH) -> Dict[str, Payload]:
+    from ..shotshell import CRIMPS  # local: shotshell imports the loader
+
+    raw = _load_toml(path).get("payloads", {})
+    out: Dict[str, Payload] = {}
+    for key, block in raw.items():
+        slug = validate_slug(block.get("slug", key), field=f"payloads.{key}.slug")
+        form = block.get("form")
+        if form not in FORMS:
+            raise SpecError(
+                f"payload {slug!r} has form {form!r}, expected one of {FORMS}"
+            )
+        if block.get("wad") not in WADS:
+            raise SpecError(
+                f"payload {slug!r} has wad {block.get('wad')!r}, expected one of "
+                f"{WADS}"
+            )
+        if block.get("crimp") not in CRIMPS:
+            raise SpecError(
+                f"payload {slug!r} has crimp {block.get('crimp')!r}, expected one "
+                f"of {list(CRIMPS)}"
+            )
+        payload = Payload(
+            slug=slug,
+            name=block.get("name", slug),
+            form=form,
+            material=block["material"],
+            wad=block["wad"],
+            crimp=block["crimp"],
+            nominal_grains=float(block["nominal_grains"]),
+            density_g_cm3=float(block["density_g_cm3"]),
+            pellet_diameter=float(block.get("pellet_diameter", 0.0)),
+            pellet_count=int(block.get("pellet_count", 0)),
+            diameter_fraction=float(block.get("diameter_fraction", 0.0)),
+            length=float(block.get("length", 0.0)),
+            nose_fraction=float(block.get("nose_fraction", 0.0)),
+            cavity_mouth_fraction=float(block.get("cavity_mouth_fraction", 0.0)),
+            cavity_depth_fraction=float(block.get("cavity_depth_fraction", 0.0)),
+        )
+        _validate_payload(payload)
+        out[slug] = payload
+    if not out:
+        raise SpecError(f"no payloads found in {path}")
+    return out
+
+
+def _validate_payload(payload: Payload) -> None:
+    """Each form needs its own fields, and only its own.
+
+    Stated as a requirement rather than left to default, for the same reason a
+    wadcutter must give its nose and meplat fractions: for these forms the
+    fields *are* the shape, and a zero would silently build nothing.
+    """
+    if payload.form in (FORM_PELLETS, FORM_COLUMN):
+        if not (payload.pellet_diameter > 0 and payload.pellet_count > 0):
+            raise SpecError(
+                f"payload {payload.slug!r} is {payload.form} but gives no pellet "
+                f"diameter and count"
+            )
+    if payload.form == FORM_LATHE:
+        if not (0.0 < payload.diameter_fraction <= 1.0):
+            raise SpecError(
+                f"payload {payload.slug!r} has diameter_fraction "
+                f"{payload.diameter_fraction}, which must be a fraction of the bore"
+            )
+        if payload.length <= 0:
+            raise SpecError(f"payload {payload.slug!r} has no length")
+        if not 0.0 <= payload.nose_fraction < 1.0:
+            raise SpecError(
+                f"payload {payload.slug!r} has nose_fraction "
+                f"{payload.nose_fraction}, which must be a fraction of its length"
+            )
+        if payload.is_hollow and not 0.0 < payload.cavity_mouth_fraction < 1.0:
+            raise SpecError(
+                f"payload {payload.slug!r} has a cavity mouth wider than itself"
+            )
+    if payload.nominal_grains <= 0:
+        raise SpecError(f"payload {payload.slug!r} gives no nominal weight")
+    # Loose shot is mostly air, so a column's density is well under lead's --
+    # that is the packing fraction doing its job, not a mistake.
+    if not 0.5 < payload.density_g_cm3 <= 11.4:
+        raise SpecError(
+            f"payload {payload.slug!r} has density {payload.density_g_cm3} g/cm3, "
+            f"which is not something a payload is made of"
+        )
+
+
+def load_loads(
+    projectiles_path: str = PROJECTILES_PATH, payloads_path: str = PAYLOADS_PATH
+) -> Dict[str, object]:
+    """Projectile types and shotshell payloads in one lookup, keyed by slug.
+
+    They are different kinds of thing and live in different tables, but they
+    occupy the same slot everywhere downstream: the manifest lists them per
+    cartridge under one key, and the filename scheme gives them the same field.
+    Which registry a slug came from is never ambiguous, because the CARTRIDGE
+    decides -- a shotshell is loaded with payloads and nothing else is.
+
+    The two key sets must stay disjoint, and that is asserted rather than
+    assumed: a slug in both would resolve differently depending on the cartridge
+    it was asked about, which is exactly the kind of thing that would go
+    unnoticed until a 12-gauge quietly built a soft point.
+    """
+    types = load_projectile_types(projectiles_path)
+    payloads = load_payloads(payloads_path)
+    clash = set(types) & set(payloads)
+    if clash:
+        raise SpecError(
+            f"{sorted(clash)} name both a projectile type and a shotshell "
+            f"payload; the two registries share a namespace and must not collide"
+        )
+    merged: Dict[str, object] = dict(types)
+    merged.update(payloads)
+    return merged

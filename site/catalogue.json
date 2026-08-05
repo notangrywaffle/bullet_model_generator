@@ -2,9 +2,9 @@
  "capabilities": {
   "fullArchive": {
    "archive": "bulletgen-all.zip",
-   "bytes": 41231562,
+   "bytes": 58068563,
    "index": "models/full/index.json",
-   "pieces": 70
+   "pieces": 106
   },
   "manifest": "manifest.toml",
   "saveToManifest": false
@@ -13,6 +13,11 @@
   {
    "family": "rimless-straight",
    "name": "9x19mm Parabellum",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.4467871485943775,
    "projectiles": [
     "fmj",
@@ -25,6 +30,11 @@
   {
    "family": "rimless-bottleneck",
    "name": "5.56x45mm NATO",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.4635416666666667,
    "projectiles": [
     "fmj",
@@ -39,6 +49,11 @@
   {
    "family": "rimmed",
    "name": ".38 Special",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.3980322003577818,
    "projectiles": [
     "fmj",
@@ -52,6 +67,11 @@
   {
    "family": "rimless-straight",
    "name": ".45 ACP",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.43688524590163935,
    "projectiles": [
     "fmj",
@@ -64,6 +84,11 @@
   {
    "family": "rimless-bottleneck",
    "name": ".308 Winchester",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.443796835970025,
    "projectiles": [
     "fmj",
@@ -77,6 +102,11 @@
   {
    "family": "rimmed",
    "name": ".357 Magnum",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.3973214285714286,
    "projectiles": [
     "fmj",
@@ -89,6 +119,11 @@
   {
    "family": "rimmed",
    "name": ".22 Long Rifle",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.0,
    "projectiles": [
     "fmj",
@@ -99,6 +134,11 @@
   {
    "family": "rimless-bottleneck",
    "name": ".30-06 Springfield",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.44269102990033227,
    "projectiles": [
     "fmj",
@@ -112,6 +152,11 @@
   {
    "family": "rimless-bottleneck",
    "name": "7.62x39mm",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.4696035242290749,
    "projectiles": [
     "fmj",
@@ -125,6 +170,11 @@
   {
    "family": "rimless-bottleneck",
    "name": "5.45x39mm",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.445,
    "projectiles": [
     "fmj",
@@ -136,6 +186,11 @@
   {
    "family": "rimless-bottleneck",
    "name": "5.8x42mm",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.427063339731286,
    "projectiles": [
     "fmj",
@@ -147,6 +202,11 @@
   {
    "family": "rimless-bottleneck",
    "name": "7.7x58mm Arisaka",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.4415907207953604,
    "projectiles": [
     "fmj",
@@ -158,6 +218,11 @@
   {
    "family": "rebated-bottleneck",
    "name": "5.7x28mm",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.5705128205128206,
    "projectiles": [
     "fmj",
@@ -170,6 +235,11 @@
   {
    "family": "rimmed-bottleneck",
    "name": "7.62x54mmR",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.3680939226519337,
    "projectiles": [
     "fmj",
@@ -182,33 +252,248 @@
   {
    "family": "semi-rimmed-bottleneck",
    "name": "6.5x50mmSR Arisaka",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
    "primerFraction": 0.4412251655629139,
    "projectiles": [
     "fmj",
     "sp"
    ],
    "slug": "6-5x50"
+  },
+  {
+   "family": "rimless-straight",
+   "name": ".40 S&W",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.41318477251624885,
+   "projectiles": [
+    "fmj",
+    "jhp",
+    "frangible"
+   ],
+   "slug": "40-sw"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": "7.92x57mm Mauser",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.4460251046025105,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer",
+    "sp"
+   ],
+   "slug": "7-92x57"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": ".338 Lapua Magnum",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.35699933020763563,
+   "projectiles": [
+    "fmj",
+    "jhp",
+    "bt",
+    "ap"
+   ],
+   "slug": "338-lapua"
+  },
+  {
+   "family": "rimmed",
+   "name": ".700 Nitro Express",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.23573639982308714,
+   "projectiles": [
+    "sp",
+    "solid"
+   ],
+   "slug": "700-ne"
+  },
+  {
+   "family": "rimless-bottleneck",
+   "name": ".50 BMG",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.39324191968658173,
+   "projectiles": [
+    "fmj",
+    "ap",
+    "tracer",
+    "bt"
+   ],
+   "slug": "50-bmg"
+  },
+  {
+   "family": "belted-bottleneck",
+   "name": ".300 Winchester Magnum",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.39452257586972617,
+   "projectiles": [
+    "fmj",
+    "sp",
+    "bt",
+    "jhp"
+   ],
+   "slug": "300-wm"
+  },
+  {
+   "family": "belted-straight",
+   "name": ".458 Winchester Magnum",
+   "parts": [
+    "round",
+    "case",
+    "projectile"
+   ],
+   "primerFraction": 0.39452257586972617,
+   "projectiles": [
+    "sp",
+    "solid"
+   ],
+   "slug": "458-wm"
+  },
+  {
+   "family": "rimmed",
+   "name": "12 Gauge 2 3/4in",
+   "parts": [
+    "round",
+    "case",
+    "payload",
+    "wad"
+   ],
+   "primerFraction": 0.27730337078651685,
+   "projectiles": [
+    "00buck",
+    "4buck",
+    "birdshot",
+    "slug",
+    "flare",
+    "bean-bag",
+    "rubber-slug"
+   ],
+   "slug": "12ga"
+  },
+  {
+   "family": "rimmed",
+   "name": "12 Gauge 3in Magnum",
+   "parts": [
+    "round",
+    "case",
+    "payload",
+    "wad"
+   ],
+   "primerFraction": 0.27730337078651685,
+   "projectiles": [
+    "00buck-mag",
+    "birdshot",
+    "slug"
+   ],
+   "slug": "12ga-3in"
+  },
+  {
+   "family": "rimmed",
+   "name": "26.5mm Signal Flare",
+   "parts": [
+    "round",
+    "case",
+    "payload",
+    "wad"
+   ],
+   "primerFraction": 0.20566666666666666,
+   "projectiles": [
+    "flare-26"
+   ],
+   "slug": "26-5mm-flare"
   }
  ],
  "finishes": {
   "brass": {
    "case-body": "#b78c3d",
    "case-head": "#b78c3d",
+   "hull-body": "#8b191b",
+   "hull-print": "#8b191b",
    "primer-cup": "#c6c6c2"
   },
   "fired": {
    "case-body": "#8b672e",
    "case-head": "#8b672e",
+   "hull-body": "#8b191b",
+   "hull-print": "#8b191b",
    "primer-cup": "#c6c6c2"
   },
   "nickel": {
    "case-body": "#c6c6c2",
    "case-head": "#c6c6c2",
+   "hull-body": "#8b191b",
+   "hull-print": "#8b191b",
    "primer-cup": "#c6c6c2"
+  },
+  "shell-black": {
+   "case-body": "#b78c3d",
+   "case-head": "#b78c3d",
+   "hull-body": "#161618",
+   "hull-print": "#161618",
+   "primer-cup": "#b78c3d"
+  },
+  "shell-blue": {
+   "case-body": "#c6c6c2",
+   "case-head": "#c6c6c2",
+   "hull-body": "#21458b",
+   "hull-print": "#21458b",
+   "primer-cup": "#b78c3d"
+  },
+  "shell-green": {
+   "case-body": "#b78c3d",
+   "case-head": "#b78c3d",
+   "hull-body": "#215a34",
+   "hull-print": "#215a34",
+   "primer-cup": "#b78c3d"
+  },
+  "shell-orange": {
+   "case-body": "#b78c3d",
+   "case-head": "#b78c3d",
+   "hull-body": "#d95a0e",
+   "hull-print": "#d95a0e",
+   "primer-cup": "#b78c3d"
+  },
+  "shell-red": {
+   "case-body": "#b78c3d",
+   "case-head": "#b78c3d",
+   "hull-body": "#8b191b",
+   "hull-print": "#8b191b",
+   "primer-cup": "#b78c3d"
   },
   "steel": {
    "case-body": "#4f564a",
    "case-head": "#4f564a",
+   "hull-body": "#8b191b",
+   "hull-print": "#8b191b",
    "primer-cup": "#b78c3d"
   }
  },
@@ -222,10 +507,18 @@
   "brass": "#b78c3d",
   "brass-fired": "#8b672e",
   "copper": "#b8683d",
+  "fabric": "#baaf98",
   "frangible": "#8b7e76",
   "lead": "#808287",
   "nickel": "#c6c6c2",
+  "plastic-black": "#161618",
+  "plastic-blue": "#21458b",
+  "plastic-green": "#215a34",
+  "plastic-orange": "#d95a0e",
+  "plastic-red": "#8b191b",
   "polymer": "#25477a",
+  "pyrotechnic": "#d9c8a2",
+  "rubber": "#212122",
   "steel": "#656a71",
   "steel-lacquered": "#4f564a",
   "tip-black": "#121214",
@@ -243,7 +536,9 @@
     "308-win",
     "357-mag",
     "22-lr",
-    "30-06"
+    "30-06",
+    "40-sw",
+    "300-wm"
    ],
    "finish": "brass",
    "grooveStyle": "radiused",
@@ -305,7 +600,8 @@
     "9x19",
     "38-special",
     "45-acp",
-    "357-mag"
+    "357-mag",
+    "40-sw"
    ],
    "finish": "nickel",
    "grooveStyle": "tapered",
@@ -330,7 +626,11 @@
     "308-win",
     "357-mag",
     "22-lr",
-    "30-06"
+    "30-06",
+    "40-sw",
+    "7-92x57",
+    "300-wm",
+    "458-wm"
    ],
    "finish": "brass",
    "grooveStyle": "radiused",
@@ -355,7 +655,8 @@
     "308-win",
     "357-mag",
     "22-lr",
-    "30-06"
+    "30-06",
+    "40-sw"
    ],
    "finish": "brass",
    "grooveStyle": "chamfered",
@@ -377,7 +678,12 @@
     "357-mag",
     "45-acp",
     "30-06",
-    "7-62x39"
+    "7-62x39",
+    "40-sw",
+    "338-lapua",
+    "50-bmg",
+    "300-wm",
+    "458-wm"
    ],
    "finish": "nickel",
    "grooveStyle": "radiused",
@@ -395,11 +701,30 @@
   },
   {
    "cartridges": [
+    "50-bmg"
+   ],
+   "finish": "brass",
+   "grooveStyle": "chamfered",
+   "name": "Western Cartridge Company",
+   "slug": "wcc",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "WCC",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": "89"
+   }
+  },
+  {
+   "cartridges": [
     "7-62x54r",
     "6-5x50",
     "7-7x58",
     "30-06",
-    "308-win"
+    "308-win",
+    "7-92x57"
    ],
    "finish": "brass",
    "grooveStyle": "radiused",
@@ -469,6 +794,136 @@
     "depth": 0.75,
     "fontSize": 0.11,
     "manufacturer": "FN",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "338-lapua",
+    "308-win"
+   ],
+   "finish": "brass",
+   "grooveStyle": "radiused",
+   "name": "Lapua",
+   "slug": "lapua",
+   "stamp": {
+    "calibre": "",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "LAPUA",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "700-ne"
+   ],
+   "finish": "brass",
+   "grooveStyle": "radiused",
+   "name": "Kynoch",
+   "slug": "kynoch",
+   "stamp": {
+    "calibre": ".700 N.E.",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "KYNOCH",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "12ga",
+    "12ga-3in"
+   ],
+   "finish": "shell-red",
+   "grooveStyle": "radiused",
+   "name": "Federal (shotshell)",
+   "slug": "federal-shell",
+   "stamp": {
+    "calibre": "12 GA",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "FEDERAL",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "12ga",
+    "12ga-3in"
+   ],
+   "finish": "shell-green",
+   "grooveStyle": "radiused",
+   "name": "Remington (shotshell)",
+   "slug": "remington-shell",
+   "stamp": {
+    "calibre": "12 GA",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "REM",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "12ga"
+   ],
+   "finish": "shell-black",
+   "grooveStyle": "radiused",
+   "name": "Hornady Black (shotshell)",
+   "slug": "hornady-shell",
+   "stamp": {
+    "calibre": "12 GA",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "HORNADY",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "12ga",
+    "26-5mm-flare"
+   ],
+   "finish": "shell-orange",
+   "grooveStyle": "radiused",
+   "name": "Orion Safety",
+   "slug": "orion",
+   "stamp": {
+    "calibre": "FLARE",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "ORION",
+    "natoCross": false,
+    "textRadius": 0.7,
+    "year": ""
+   }
+  },
+  {
+   "cartridges": [
+    "12ga"
+   ],
+   "finish": "shell-blue",
+   "grooveStyle": "radiused",
+   "name": "Combined Systems",
+   "slug": "cts",
+   "stamp": {
+    "calibre": "LESS LETHAL",
+    "depth": 0.75,
+    "fontSize": 0.11,
+    "manufacturer": "CTS",
     "natoCross": false,
     "textRadius": 0.7,
     "year": ""
