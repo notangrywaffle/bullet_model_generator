@@ -183,3 +183,56 @@ def test_the_family_label_must_match_where_the_rim_actually_sits():
     # Nor is one narrower than it.
     with pytest.raises(SpecError, match="not a rimless case"):
         _validate_cartridge(_mutate(rimless, rim_diameter=base * 0.8))
+
+
+def test_a_tip_sphere_must_be_one_the_ogive_can_meet():
+    """Both bounds are singularities, not judgement calls.
+
+    At a tip as wide as the bullet the expression for the ogive radius divides
+    by zero; past a certain size the tangency point falls beyond the apex and
+    the two curves stop meeting on the nose at all, which folds the profile back
+    through itself. Neither is something the geometry should be left to discover.
+    """
+    from bulletgen.specs.loader import _validate_cartridge
+
+    spec = CARTRIDGES["6-5x50"]
+    bullet = spec.value("bullet_diameter")
+
+    with pytest.raises(SpecError, match="narrower than"):
+        _validate_cartridge(_mutate(spec, projectile_tip_diameter=bullet))
+    with pytest.raises(SpecError, match="narrower than"):
+        _validate_cartridge(_mutate(spec, projectile_tip_diameter=0.0))
+
+    # The second bound needs a degenerate *nose*, not a degenerate tip. Since
+    # rho - L = (L - R)^2 / 2(R - r), the tangency point only reaches the apex
+    # when the nose is exactly as long as the bullet's radius -- which is the
+    # one case that has to be refused rather than divided by.
+    degenerate = _mutate(
+        spec,
+        projectile_nose_length=spec.value("bullet_diameter") / 2.0,
+        projectile_tip_diameter=1.0,
+    )
+    with pytest.raises(SpecError, match="tangency point beyond the tip"):
+        _validate_cartridge(degenerate)
+
+
+def test_a_round_nose_is_declared_rather_than_inferred():
+    """The presence of the field is what makes a nose round.
+
+    Same argument as the family label: bluntness is a spectrum and a meplat
+    alone cannot say whether a given cartridge ends in a disc or a dome, so the
+    spec says which. Every cartridge that claims one has to be buildable.
+    """
+    blunt = [s for s, c in CARTRIDGES.items() if c.get("projectile_tip_diameter")]
+    assert blunt, "no cartridge declares a tip radius, so the round nose is dead code"
+    for slug in blunt:
+        spec = CARTRIDGES[slug]
+        tip = spec.value("projectile_tip_diameter")
+        assert 0.0 < tip < spec.value("bullet_diameter")
+        # A tip sphere narrower than the meplat it replaces would be a *sharper*
+        # nose, which is the opposite of what this is for.
+        meplat = spec.get("projectile_meplat_diameter") or 0.0
+        assert tip >= meplat, (
+            f"{slug}: a {tip}mm tip sphere is narrower than the {meplat}mm flat "
+            f"it replaces, so the nose got pointier rather than rounder"
+        )

@@ -87,11 +87,42 @@ def test_primer_fraction_comes_from_published_dimensions():
     assert 0.3 < primer_fraction(spec, primer) < 0.6
 
 
-@pytest.mark.parametrize("bad", [{"groove_style": "bevelled"}, {"finish": "chrome"}])
-def test_unknown_style_or_finish_is_rejected(bad):
+@pytest.mark.parametrize(
+    "bad",
+    [{"groove_style": "bevelled"}, {"finish": "chrome"}, {"hull": "puce"}],
+)
+def test_unknown_style_finish_or_hull_is_rejected(bad):
     block = {"groove_style": "radiused", "finish": "brass", **bad}
     with pytest.raises(SpecError, match="known"):
         load_variants({"variants": {"x": block}})
+
+
+def test_the_finish_no_longer_decides_the_hull_colour():
+    """The invariant the whole split exists for.
+
+    A finish used to carry the plastic as well as the metal, so `shell-blue`
+    silently meant "blue tube AND nickel head" and no combination outside the
+    five that shipped was expressible. Changing the hull must now move the
+    plastic and nothing else; changing the finish must move the metal and
+    nothing else.
+    """
+    from bulletgen.materials import (
+        CASE_BODY,
+        HULL_BODY,
+        HULL_PRINT,
+        PRIMER_CUP,
+        resolve,
+    )
+
+    for name in (HULL_BODY, HULL_PRINT):
+        assert resolve(name, "brass", "blue") != resolve(name, "brass", "red")
+        assert resolve(name, "brass", "green") == resolve(name, "nickel", "green")
+    for name in (CASE_BODY, PRIMER_CUP):
+        assert resolve(name, "brass", "blue") == resolve(name, "brass", "red")
+    # `brass` and `nickel` share a nickel primer, so the two metal names have to
+    # be probed against finishes that actually differ in each.
+    assert resolve(CASE_BODY, "brass", "green") != resolve(CASE_BODY, "nickel", "green")
+    assert resolve(PRIMER_CUP, "brass", "green") != resolve(PRIMER_CUP, "steel", "green")
 
 
 def test_unknown_stamp_keys_are_rejected():

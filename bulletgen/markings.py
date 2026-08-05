@@ -46,6 +46,139 @@ HEIGHT_QUANTUM = 64
 MIN_HEIGHT = 128
 
 
+#: Fraction of a rib's pitch taken up by the flat crown, the rest being the
+#: shoulders and the valley floor between them.
+RIB_CROWN = 0.55
+
+#: Slope scale when the rib height is encoded as a normal. Nothing physical --
+#: the ribs are a tenth of a millimetre on a 20mm tube, so a literal slope would
+#: be invisible. This is the number to turn if they read too soft or too harsh.
+RIB_STRENGTH = 1.8
+
+#: Height above which a column counts as crown, for `ink_covers`.
+INK_THRESHOLD = 0.5
+
+#: How far the plastic darkens at the bottom of a rib groove, as a fraction.
+#:
+#: Not decoration, and the reason ribbing needs it: a normal map alone cannot
+#: say which of two flat surfaces is the higher one. The top of a crown and the
+#: floor of a valley face the same way, so they shade identically, and all the
+#: relief lives in the slopes between -- which reads as a bevelled zigzag rather
+#: than as ribs, and leaves the print looking like it sits in the troughs.
+#:
+#: A groove is dark because it is shadowed, so the map says so. This is the same
+#: argument CLAUDE.md already makes for the headstamp, where the height map
+#: doubles as an ambient occlusion term; ribs get it baked into the albedo
+#: instead, because that map is already being drawn per column.
+RIB_OCCLUSION = 0.35
+
+#: How the ink lands on a ribbed hull.
+INK_SOLID = "solid"
+INK_CROWNS = "crowns"
+INK_MODES = (INK_SOLID, INK_CROWNS)
+
+
+def _smoothstep(edge0: float, edge1: float, value: float) -> float:
+    """Hermite interpolation, zero-derivative at both ends.
+
+    Both ends matter here: that is what gives the rib a flat crown and a flat
+    valley with an S-curve between, rather than the sine a cosine would give or
+    the cliff a step would. A flat crown is also what makes the ink mask a clean
+    stripe instead of a fade.
+    """
+    if edge1 == edge0:
+        return 0.0
+    t = (value - edge0) / (edge1 - edge0)
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def rib_height(x: float, width: int, ribs: int, crown: float = RIB_CROWN) -> float:
+    """Relief at pixel column `x`, from 0 in the valley to 1 on the crown.
+
+    Takes a pixel column rather than an angle so that both languages start from
+    exactly the same integer and there is no chance of the two deriving `u`
+    differently. It is the single source of the rib phase: the normal map and
+    the ink mask are both functions of this, so they cannot fall out of step.
+
+    `ribs <= 0` is a smooth hull and returns 1.0 everywhere -- which is what
+    makes solid print and crowns-only print the same code path, since a hull
+    with no ribs has crown everywhere.
+    """
+    if ribs <= 0:
+        return 1.0
+    t = (x + 0.5) / width * ribs
+    # Explicit floor rather than `%`: Python's modulo and JavaScript's disagree
+    # on negatives, and this has to agree with `markings.js` exactly.
+    phase = t - math.floor(t)
+    distance = abs(phase - 0.5) * 2.0
+    return 1.0 - _smoothstep(crown, 1.0, distance)
+
+
+def rib_normal_rgb(
+    x: float,
+    width: int,
+    ribs: int,
+    crown: float = RIB_CROWN,
+    strength: float = RIB_STRENGTH,
+) -> Tuple[int, int, int]:
+    """One column of the rib normal map, as an encoded RGB triple.
+
+    The slope is a central difference on `rib_height` rather than the derivative
+    of the smoothstep, which is deliberate and buys two things. Both languages
+    then run the identical sequence of float64 operations on identical inputs,
+    so the encoded bytes come out bit-identical -- a stronger guarantee than the
+    headstamp gets. And there is no derivative algebra to keep in sync, which is
+    the part that would drift silently.
+
+    The sign is `-dh/du`, the textbook tangent-space convention, and it is the
+    same one `stamp.height_to_normal` uses -- whose headstamps demonstrably read
+    as impressed rather than embossed, which is the only ground truth available
+    here for which way round this frame runs.
+    """
+    if ribs <= 0:
+        return (128, 128, 255)
+    step = 1.0 / (4.0 * width)
+    # Sampled in the same pixel units `rib_height` takes, so the difference is
+    # taken on the very function being encoded.
+    ahead = rib_height(x + step * width, width, ribs, crown)
+    behind = rib_height(x - step * width, width, ribs, crown)
+    nx = -(ahead - behind) / (2.0 * step) * strength
+    length = math.sqrt(nx * nx + 1.0)
+    return (
+        _round_half_up((nx / length * 0.5 + 0.5) * 255),
+        _round_half_up((0.0 * 0.5 + 0.5) * 255),
+        _round_half_up((1.0 / length * 0.5 + 0.5) * 255),
+    )
+
+
+def rib_shade(
+    x: float,
+    width: int,
+    ribs: int,
+    crown: float = RIB_CROWN,
+    occlusion: float = RIB_OCCLUSION,
+) -> float:
+    """How much light reaches this column, 1 on a crown down to `1 - occlusion`.
+
+    The third thing `rib_height` feeds, alongside the relief and the ink mask,
+    so all three share one phase by construction. See `RIB_OCCLUSION`.
+    """
+    if ribs <= 0:
+        return 1.0
+    return 1.0 - occlusion * (1.0 - rib_height(x, width, ribs, crown))
+
+
+def ink_covers(x: float, width: int, ribs: int, crown: float = RIB_CROWN) -> bool:
+    """Whether print reaches this column.
+
+    On a ribbed hull the roller only touches the crowns, so the brand comes out
+    striped -- which is what a real ribbed shell looks like and is why this
+    shares `rib_height` with the relief rather than having a phase of its own.
+    """
+    return rib_height(x, width, ribs, crown) >= INK_THRESHOLD
+
+
 @dataclass(frozen=True)
 class MarkingSpec:
     """What the side of the hull says.
@@ -62,9 +195,36 @@ class MarkingSpec:
     font_size: float = 0.13
     #: Ink colour. White reads on every hull colour that ships.
     ink: Tuple[int, int, int] = (245, 243, 236)
+    #: Longitudinal ribs down the tube. 0 is a smooth hull.
+    #:
+    #: Relief rather than print, but it lives on the marking because the ribbed
+    #: surface and the printed surface are the same surface -- the `UV_BAND` run
+    #: `shotshell._outer_head` tags -- and because the ink has to know where the
+    #: crowns are. Splitting them would mean keeping two rib phases in step.
+    ribs: int = 0
+    #: Whether the ink covers the tube or only the crowns of the ribs.
+    ink_mode: str = INK_SOLID
+    #: Print running along the tube rather than around it.
+    #:
+    #: Deliberately never reaches `layout_of`. Sideways text is the same layout
+    #: on a band with its dimensions swapped, so the renderer swaps them and
+    #: rotates the result -- which keeps one layout function with one parity
+    #: test, instead of an orientation branch on each side of the language
+    #: boundary that could disagree.
+    sideways: bool = False
 
     def is_empty(self) -> bool:
+        """Whether there is any *print*. Says nothing about ribs.
+
+        Deliberately not "nothing to draw": the albedo map and the rib normal
+        are needed independently. A ribbed hull with no text still needs its
+        relief, and coupling the two would make the ribs vanish the moment
+        somebody cleared the detail line.
+        """
         return not (self.brand or self.calibre or self.detail)
+
+    def is_smooth(self) -> bool:
+        return self.ribs <= 0
 
     def lines(self) -> List[str]:
         return [line for line in (self.brand, self.calibre, self.detail) if line]
@@ -150,12 +310,30 @@ def render_albedo(
     """
     width, height = size
     base = tuple(int(round(max(0.0, min(1.0, c)) * 255)) for c in background)
-    image = Image.new("RGB", (width, height), base)
+    # One column of plastic per pixel, already shaded for the rib grooves. Both
+    # the initial fill and the crowns-only knock-back below paint from this, so
+    # neither can disagree with the other about where a groove is.
+    columns = [
+        tuple(
+            int(round(c * rib_shade(x, width, spec.ribs)))
+            for c in base
+        )
+        for x in range(width)
+    ]
+
     lines = spec.lines()
     if not lines:
-        return image
+        return _plastic(columns, width, height)
 
-    layout = layout_of(spec, width, height, len(lines))
+    # Sideways print is the same layout on a band turned on its side, so the
+    # text is drawn into a buffer with the dimensions swapped and the whole
+    # thing rotated afterwards. `layout_of` never learns which way up it is.
+    draw_w, draw_h = (height, width) if spec.sideways else (width, height)
+    # Flat while the text is drawn: the shading is a property of the finished
+    # band, and rotating a shaded buffer would turn vertical grooves horizontal.
+    image = Image.new("RGB", (draw_w, draw_h), base)
+
+    layout = layout_of(spec, draw_w, draw_h, len(lines))
     font = load_font(layout.font_px, font_path)
     pen = ImageDraw.Draw(image)
 
@@ -164,5 +342,92 @@ def render_albedo(
         # Centred on the seam's opposite side, so the text is not cut in half
         # by the wrap. `ms` anchors on the baseline, which is what the layout
         # arithmetic above computes.
-        pen.text((width / 2.0, y), text, font=font, fill=spec.ink, anchor="ms")
+        pen.text((draw_w / 2.0, y), text, font=font, fill=spec.ink, anchor="ms")
+
+    if spec.sideways:
+        # Clockwise, so the text reads bottom-to-top on the standing shell --
+        # which is the way round a shell is printed and the way a viewer tilts
+        # their head. `test_png_parity.py` pins the direction against canvas,
+        # because three sign conventions have to agree here and reasoning about
+        # them is exactly how you get a mirrored map.
+        image = image.rotate(-90, expand=True)
+
+    if spec.ink_mode == INK_CROWNS and not spec.is_smooth():
+        _knock_back_valleys(image, spec, columns)
+    _shade_grooves(image, columns, base)
+    return image
+
+
+def _plastic(columns, width: int, height: int) -> Image.Image:
+    """A band of bare shaded plastic, with nothing printed on it."""
+    image = Image.new("RGB", (width, height))
+    row = Image.new("RGB", (width, 1))
+    row.putdata(columns)
+    for y in range(height):
+        image.paste(row, (0, y))
+    return image
+
+
+def _shade_grooves(image: Image.Image, columns, base) -> None:
+    """Darken the whole band into the grooves, ink included.
+
+    Applied last and to everything, because a groove shadows whatever is in it:
+    where print does reach down a slope it has to darken with the plastic, or it
+    would read as glowing out of the shadow.
+    """
+    width, height = image.size
+    pixels = image.load()
+    for x in range(width):
+        if columns[x] == base:
+            continue
+        scale = [c / b if b else 1.0 for c, b in zip(columns[x], base)]
+        for y in range(height):
+            r, g, b = pixels[x, y]
+            pixels[x, y] = (
+                int(round(r * scale[0])),
+                int(round(g * scale[1])),
+                int(round(b * scale[2])),
+            )
+
+
+def _knock_back_valleys(image: Image.Image, spec: MarkingSpec, columns) -> None:
+    """Repaint the columns between the rib crowns, striping the print.
+
+    Done as a knock-back after the text rather than as a clip before it so the
+    letters are laid out and rasterised exactly as they are on a smooth hull --
+    the stripe is something that happens *to* the print, which is also what
+    happens on the real thing: the roller lays down a whole word and only the
+    raised parts of the tube take it.
+    """
+    width, height = image.size
+    for x in range(width):
+        if not ink_covers(x, width, spec.ribs):
+            image.paste(Image.new("RGB", (1, height), columns[x]), (x, 0))
+
+
+def render_rib_normal(
+    size: Tuple[int, int],
+    ribs: int,
+    crown: float = RIB_CROWN,
+    strength: float = RIB_STRENGTH,
+) -> Image.Image:
+    """The rib relief as a tangent-space normal map.
+
+    Ribs run the length of the tube, so the map is constant down `v` and one
+    row of columns is the whole of it -- built once and repeated, which is why
+    this costs nothing next to the albedo pass.
+
+    This is the second map on a hull, and it is not the pair a headstamp ships.
+    A headstamp's normal is *derived* from a height map that is itself the
+    source of truth; here there is no height map to ship, because the relief is
+    a pure function of the rib count and the map size. The manifest field is the
+    source of truth and this is a rendering of it.
+    """
+    width, height = size
+    row = [rib_normal_rgb(x, width, ribs, crown, strength) for x in range(width)]
+    image = Image.new("RGB", (width, height))
+    strip = Image.new("RGB", (width, 1))
+    strip.putdata(row)
+    for y in range(height):
+        image.paste(strip, (0, y))
     return image

@@ -26,6 +26,7 @@ import pytest
 from bulletgen import build as builders
 from bulletgen.bundle import build_bundle
 from bulletgen.cases import GROOVE_STYLES
+from bulletgen.markings import MarkingSpec
 from bulletgen.specs.loader import load_cartridges, load_loads, load_primers
 from bulletgen.stamp import StampSpec
 from bulletgen.variants import Variant
@@ -52,7 +53,8 @@ PROBE = """
 import { readZip } from './zip.js';
 import { assembleDelivery, archiveName } from './delivery.js';
 
-const { bundle, finish, slug, name } = JSON.parse(process.argv[2]);
+const { bundle, finish, hull, slug, name, printed, ribbed } =
+  JSON.parse(process.argv[2]);
 const bytes = Uint8Array.from(atob(bundle), (c) => c.charCodeAt(0));
 const files = await readZip(bytes.buffer);
 const manifest = JSON.parse(new TextDecoder().decode(files.get('bundle.json')));
@@ -60,16 +62,19 @@ const manifest = JSON.parse(new TextDecoder().decode(files.get('bundle.json')));
 // Stand-ins for the canvas output: assembleDelivery only places these, it does
 // not look inside them, and the real pixels are not what this test is about.
 const maps = { height: Uint8Array.of(1, 2, 3), normal: Uint8Array.of(4, 5, 6) };
-const marking = manifest.marking ? Uint8Array.of(7, 8, 9) : null;
+const marking = manifest.marking && printed ? Uint8Array.of(7, 8, 9) : null;
+const markingNormal = manifest.marking && ribbed ? Uint8Array.of(10, 11) : null;
 
 const entries = assembleDelivery({
   manifest,
   files,
   finish,
+  hull,
   slug,
   name,
   maps,
   marking,
+  markingNormal,
 });
 const out = {};
 for (const entry of entries) {
@@ -82,9 +87,15 @@ console.log(JSON.stringify({ archive: archiveName(manifest, slug), entries: out 
 """
 
 
-def _variant(slug, finish, style, stamp):
+def _variant(slug, finish, style, stamp, hull="red", marking=None):
     return Variant(
-        slug=slug, name=slug.title(), groove_style=style, finish=finish, stamp=stamp
+        slug=slug,
+        name=slug.title(),
+        groove_style=style,
+        finish=finish,
+        hull=hull,
+        stamp=stamp,
+        marking=marking or MarkingSpec(),
     )
 
 
@@ -141,8 +152,11 @@ def _assemble_in_node(tmp_path, pieces, variant, slug=CARTRIDGE, types_wanted=No
         {
             "bundle": base64.b64encode(data).decode("ascii"),
             "finish": variant.finish,
+            "hull": variant.hull,
             "slug": variant.slug,
             "name": variant.name,
+            "printed": not variant.marking.is_empty(),
+            "ribbed": bool(variant.marking.ribs),
         },
     )
     return result["archive"], {
@@ -327,6 +341,7 @@ def test_a_cartridge_without_a_stamp_drops_the_bump_line(tmp_path, pieces):
         {
             "bundle": base64.b64encode(data).decode("ascii"),
             "finish": "brass",
+            "hull": "red",
             "slug": "plain",
             "name": "Plain",
         },
@@ -348,9 +363,22 @@ def test_the_browser_builds_the_same_shotshell_set(tmp_path, pieces):
     delivery build could quietly disagree with the pipeline's -- and a
     disagreement here surfaces as a broken import in somebody's Blender rather
     than as a test failure, which is the whole reason this comparison exists.
+
+    Deliberately a non-default hull on a plain brass head: that is the
+    combination the old `shell-*` finishes could not express, and it is the one
+    that proves the browser indexes `mtl[finish][hull]` the same way the
+    pipeline writes it. At `red` the comparison would pass on the default alone.
     """
     variant = _variant(
-        "testco", "shell-red", "radiused", StampSpec(manufacturer="TESTCO")
+        "testco",
+        "brass",
+        "radiused",
+        StampSpec(manufacturer="TESTCO"),
+        hull="green",
+        # Ribbed and crown-printed, so the second hull map and the `norm` line
+        # that points at it are both exercised. Without ribs this test would
+        # only ever prove the browser drops them correctly.
+        marking=MarkingSpec(detail="00 BUCK", ribs=12, ink_mode="crowns"),
     )
     loads = ["00buck", "slug"]
     delivery = _build_delivery(tmp_path, pieces, variant, SHOTSHELL, loads)

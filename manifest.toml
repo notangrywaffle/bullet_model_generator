@@ -284,40 +284,56 @@ stamp = { manufacturer = "KYNOCH", calibre = ".700 N.E." }
 # line does name a load, it is because the variant is scoped to that load
 # anyway -- Orion make flares and nothing else.
 #
+# `finish` is the metal of the head and the primer; `hull` is the colour of the
+# plastic tube. They used to be one field, and that was wrong in a way the names
+# hid -- the old `shell-blue` quietly bound a NICKEL head to its blue tube, so
+# there was no way to ask for a blue hull on brass, or a nickel head on a red
+# one. Combined Systems below is the variant that was carrying that, and it
+# keeps its nickel head now because it says so rather than by accident.
+#
 # These carry a `projectiles` scope as well as a `cartridges` one, and it is
-# doing real work. Hull colour reaches the model through the finish, which
-# belongs to the variant -- but on a shotshell the colour follows the LOAD:
-# orange means a flare and blue means less-lethal, near enough everywhere,
-# because the whole point is that nobody chambers the wrong one in the dark.
-# Without the scope, Federal's red hull would come out on the flare too.
+# still doing real work even with the two fields split. A variant names exactly
+# one hull colour, and on a shotshell the colour follows the LOAD: orange means
+# a flare and blue means less-lethal, near enough everywhere, because the whole
+# point is that nobody chambers the wrong one in the dark. Without the scope,
+# Federal's red hull would come out on the flare too.
 
 [variants.federal-shell]
 name = "Federal (shotshell)"
 groove_style = "radiused"
-finish = "shell-red"
+finish = "brass"
+hull = "red"
 cartridges = ["12ga", "12ga-3in"]
 projectiles = ["00buck", "00buck-mag", "4buck", "birdshot", "slug"]
 stamp = { manufacturer = "FEDERAL", calibre = "12 GA" }
-marking = { detail = "BUCKSHOT" }
+# Ribbed, and printed on the crowns only -- which is what a roller does to a
+# fluted tube, and why the brand comes out striped on a real shell. `ribs` is
+# relief carried by the hull's normal map, so it costs no polygons and looks
+# identical on the low-poly model.
+marking = { detail = "BUCKSHOT", ribs = 20, ink_mode = "crowns" }
 
 [variants.remington-shell]
 name = "Remington (shotshell)"
 groove_style = "radiused"
-finish = "shell-green"
+finish = "brass"
+hull = "green"
 cartridges = ["12ga", "12ga-3in"]
 projectiles = ["00buck", "00buck-mag", "birdshot", "slug"]
 stamp = { manufacturer = "REM", calibre = "12 GA" }
-marking = { detail = "GAME LOAD" }
+marking = { detail = "GAME LOAD", ribs = 24, ink_mode = "crowns" }
 
 # Buckshot and tactical loads ship in black hulls, and it is close enough to a
 # convention that a black shell reads as buckshot on sight.
 [variants.hornady-shell]
 name = "Hornady Black (shotshell)"
 groove_style = "radiused"
-finish = "shell-black"
+finish = "brass"
+hull = "black"
 cartridges = ["12ga"]
 projectiles = ["00buck", "4buck", "slug"]
 stamp = { manufacturer = "HORNADY", calibre = "12 GA" }
+# Deliberately smooth: Hornady Black hulls are, and the set needs one variant
+# that is, or nothing would exercise the no-ribs path in the delivery build.
 marking = { detail = "BLACK" }
 
 # Orion make marine signal flares, and an orange hull is the safety convention
@@ -325,11 +341,12 @@ marking = { detail = "BLACK" }
 [variants.orion]
 name = "Orion Safety"
 groove_style = "radiused"
-finish = "shell-orange"
+finish = "brass"
+hull = "orange"
 cartridges = ["12ga", "26-5mm-flare"]
 projectiles = ["flare", "flare-26"]
 stamp = { manufacturer = "ORION", calibre = "FLARE" }
-marking = { detail = "SIGNAL FLARE" }
+marking = { detail = "SIGNAL FLARE", ribs = 16, ink_mode = "crowns" }
 
 # Combined Systems make the Super-Sock bean bag and the rubber baton. Blue is
 # the less-lethal convention, and it is why these are a separate variant rather
@@ -337,7 +354,8 @@ marking = { detail = "SIGNAL FLARE" }
 [variants.cts]
 name = "Combined Systems"
 groove_style = "radiused"
-finish = "shell-blue"
+finish = "nickel"
+hull = "blue"
 cartridges = ["12ga"]
 projectiles = ["bean-bag", "rubber-slug"]
 stamp = { manufacturer = "CTS", calibre = "LESS LETHAL" }

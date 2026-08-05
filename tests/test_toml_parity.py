@@ -17,8 +17,9 @@ import pytest
 
 from bulletgen.naming import NamingError, validate_slug
 from bulletgen.specs.loader import SpecError
+from bulletgen.markings import MarkingSpec
 from bulletgen.stamp import StampSpec
-from bulletgen.variants import Variant, to_toml_block
+from bulletgen.variants import MARKING_INKS, Variant, to_toml_block
 
 from .nodeprobe import requires_node, run
 
@@ -46,6 +47,49 @@ CASES = [
         "finish": "nickel",
         "cartridges": ["9x19", "38-special"],
         "stamp": {"manufacturer": "SPEER"},
+    },
+    # A shotshell maker: a hull colour away from the default, and a load scope.
+    # Both of these were being dropped on the way out, so both need pinning.
+    {
+        "slug": "shellco",
+        "name": "Shell Co",
+        "hull": "green",
+        "cartridges": ["12ga"],
+        "projectiles": ["00buck", "slug"],
+        "stamp": {"manufacturer": "SHELLCO"},
+        "marking": {"detail": "00 BUCK"},
+    },
+    # Every marking field off its default at once, including the pairing the
+    # loader refuses to see split (crowns imply ribs).
+    {
+        "slug": "ribbed",
+        "name": "Ribbed",
+        "hull": "black",
+        "stamp": {"manufacturer": "RIB"},
+        "marking": {
+            "brand": "RIBCO",
+            "calibre": "12 GA",
+            "detail": "MAGNUM",
+            "font_size": 0.2,
+            "ink": "black",
+            "ribs": 12,
+            "ink_mode": "crowns",
+            "sideways": True,
+        },
+    },
+    # Marking defaults restated: the whole block must be omitted.
+    {
+        "slug": "plainmark",
+        "name": "Plain Mark",
+        "stamp": {"manufacturer": "PM"},
+        "marking": {"font_size": 0.13, "ink": "white", "ink_mode": "solid"},
+    },
+    # The hull default restated: omitted, exactly as the stamp numbers are.
+    {
+        "slug": "redhull",
+        "name": "Red Hull",
+        "hull": "red",
+        "stamp": {"manufacturer": "RH"},
     },
     # Defaults restated explicitly: every one of these must be omitted.
     {
@@ -121,8 +165,21 @@ def _payload(case):
         "name": case["name"],
         "groove_style": case.get("groove_style", "radiused"),
         "finish": case.get("finish", "brass"),
+        "hull": case.get("hull", "red"),
         "cartridges": case.get("cartridges", []),
+        "projectiles": case.get("projectiles", []),
         "stamp": stamp,
+        "marking": {
+            "brand": "",
+            "calibre": "",
+            "detail": "",
+            "font_size": 0.13,
+            "ink": "white",
+            "ribs": 0,
+            "ink_mode": "solid",
+            "sideways": False,
+            **case.get("marking", {}),
+        },
     }
 
 
@@ -133,7 +190,19 @@ def _variant(payload):
         name=payload["name"],
         groove_style=payload["groove_style"],
         finish=payload["finish"],
+        hull=payload["hull"],
         cartridges=payload["cartridges"],
+        projectiles=payload["projectiles"],
+        marking=MarkingSpec(
+            brand=payload["marking"]["brand"],
+            calibre=payload["marking"]["calibre"],
+            detail=payload["marking"]["detail"],
+            font_size=payload["marking"]["font_size"],
+            ink=MARKING_INKS[payload["marking"]["ink"]],
+            ribs=payload["marking"]["ribs"],
+            ink_mode=payload["marking"]["ink_mode"],
+            sideways=payload["marking"]["sideways"],
+        ),
         stamp=StampSpec(
             manufacturer=stamp["manufacturer"],
             calibre=stamp["calibre"],
@@ -180,6 +249,15 @@ def test_blocks_round_trip_through_the_manifest_loader(tmp_path):
     assert loaded["lc"].stamp.nato_cross is True
     assert loaded["speer"].cartridges == ["9x19", "38-special"]
     assert loaded["defaults"].stamp.text_radius == pytest.approx(0.70)
+    # The two that used to vanish between the designer and the manifest.
+    assert loaded["shellco"].hull == "green"
+    assert loaded["shellco"].projectiles == ["00buck", "slug"]
+    assert loaded["redhull"].hull == "red"
+    assert loaded["shellco"].marking.detail == "00 BUCK"
+    assert loaded["ribbed"].marking.ribs == 12
+    assert loaded["ribbed"].marking.ink_mode == "crowns"
+    assert loaded["ribbed"].marking.sideways is True
+    assert loaded["plainmark"].marking == MarkingSpec()
 
 
 SLUG_PROBE = """

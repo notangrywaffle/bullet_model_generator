@@ -379,3 +379,194 @@ def test_profiles_do_not_fold_through_themselves(label, profile):
         f"{label}: profile segments {crossings} cross, so some faces will point "
         f"into the solid"
     )
+
+
+# -- round noses -----------------------------------------------------------
+#
+# A cartridge declaring `projectile_tip_diameter` ends its nose in a sphere
+# tangent to the ogive rather than in a flat meplat. Both facts below are
+# constraints the derivation in `projectiles._blunt_radius` exists to satisfy,
+# and neither shows up anywhere else: a non-tangent join still lathes, still
+# comes out watertight and still weighs the right amount.
+
+BLUNT = sorted(
+    slug for slug in CARTRIDGES if CARTRIDGES[slug].get("projectile_tip_diameter")
+)
+
+
+def _blunt_profile(slug):
+    from bulletgen.projectiles import build_projectile_profile
+
+    spec = CARTRIDGES[slug]
+    return spec, build_projectile_profile(spec, TYPES[representative(slug)])
+
+
+def _circle_through(a, b, c):
+    """Centre of the circle through three (r, z) points.
+
+    Used to recover the ogive from the profile it produced, so this test does
+    not simply restate `_blunt_radius` back to itself: if the derivation there
+    is wrong, the circle fitted here is the wrong circle and the tangency fails.
+    """
+    ax, ay, bx, by, cx, cy = a.r, a.z, b.r, b.z, c.r, c.z
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    assert abs(d) > 1e-12, "three collinear points do not define a circle"
+    ua = ax * ax + ay * ay
+    ub = bx * bx + by * by
+    uc = cx * cx + cy * cy
+    return (
+        (ua * (by - cy) + ub * (cy - ay) + uc * (ay - by)) / d,
+        (ua * (cx - bx) + ub * (ax - cx) + uc * (bx - ax)) / d,
+    )
+
+
+@pytest.mark.parametrize("slug", BLUNT)
+def test_a_blunt_nose_meets_its_ogive_tangentially(slug):
+    """No crease where the sphere takes over from the curve.
+
+    This is the entire reason the ogive radius is *solved* for rather than
+    picked: a sphere merely stuck on the end of an ordinary ogive meets it at an
+    angle, and the only symptom is a visible ring around the nose -- the mesh is
+    still watertight, still wound outward, and still weighs the right amount.
+
+    Measured on the two curves rather than on the chords between their
+    tessellation points. A chord tilts away from its tangent by half the step it
+    spans, which on the cap is several degrees and swamps the thing being
+    checked; the underlying tangency is exact and should test as exact.
+    """
+    spec, profile = _blunt_profile(slug)
+    tip_r = spec.value("projectile_tip_diameter") / 2.0
+    sphere_centre = (0.0, spec.value("projectile_length") - tip_r)
+
+    points = [p for p in profile.points if p.r > 0]
+    on_sphere = [
+        i
+        for i, p in enumerate(points)
+        if math.hypot(p.r - sphere_centre[0], p.z - sphere_centre[1])
+        == pytest.approx(tip_r, abs=1e-9)
+    ]
+    assert on_sphere, f"{slug}: no profile point lies on the tip sphere"
+    join = points[on_sphere[0]]
+
+    # Fit the ogive from three of its own points, counted back from the join
+    # rather than forward from the base: a heeled bullet opens with a heel, a
+    # step and a shoulder, and fitting a circle through those measures the
+    # wrong curve entirely.
+    j = on_sphere[0]
+    ogive_centre = _circle_through(points[j - 10], points[j - 5], points[j - 1])
+
+    def tangent(centre):
+        # Perpendicular to the radius, which is what a tangent to a circle is.
+        dr, dz = join.r - centre[0], join.z - centre[1]
+        length = math.hypot(dr, dz)
+        return -dz / length, dr / length
+
+    a, b = tangent(ogive_centre), tangent(sphere_centre)
+    cosine = abs(a[0] * b[0] + a[1] * b[1])
+    angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+    assert angle < 0.05, (
+        f"{slug}: the ogive and the tip sphere meet at {angle:.3f} degrees "
+        f"rather than tangentially, so there is a ring around the nose"
+    )
+
+
+@pytest.mark.parametrize("slug", BLUNT)
+def test_a_blunt_nose_reaches_the_published_length(slug):
+    """Rounded, not lengthened.
+
+    The apex is pinned to `projectile_length` so the assembled round keeps its
+    published overall length -- which is what makes this a change of shape
+    rather than a change of dimension, and what lets the two of the seven that
+    needed a mass refit be the only ones that moved.
+    """
+    spec, profile = _blunt_profile(slug)
+    apex = max(p.z for p in profile.points)
+    assert apex == pytest.approx(spec.value("projectile_length"), abs=1e-9)
+    # And it really is a point, not a disc.
+    tip = [p for p in profile.points if p.z == pytest.approx(apex, abs=1e-9)]
+    assert all(p.r == pytest.approx(0.0, abs=1e-9) for p in tip), (
+        f"{slug}: the nose still ends in a flat {2 * max(p.r for p in tip):.2f}mm across"
+    )
+
+
+# -- measuring -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("slug,ptype", ALL_PAIRS, ids=ALL_PAIR_IDS)
+def test_material_volumes_sum_to_the_whole(slug, ptype):
+    """`volume_by_material` partitions the mesh rather than approximating it.
+
+    The per-region figures are what the mass overlay adds up, and the property
+    that makes them meaningful -- that a flat annulus perpendicular to Z
+    contributes nothing, so an open region needs no cap -- is exactly the
+    property that makes them sum to the closed volume. If they stop summing,
+    they have stopped meaning anything, and the masses go quietly wrong.
+    """
+    model = assemble(slug, 0, ptype)
+    for part in model.meshes:
+        by_material = M.volume_by_material(part)
+        assert sum(by_material.values()) == pytest.approx(
+            M.signed_volume(part), rel=1e-9
+        ), f"{slug}/{ptype}: {part.name} does not partition"
+        assert all(name for name in by_material), "a face with no material"
+
+
+@pytest.mark.parametrize("slug,ptype", ALL_PAIRS, ids=ALL_PAIR_IDS)
+def test_a_measured_round_matches_its_published_length(slug, ptype):
+    """The overlay's headline figure, checked against the spec table.
+
+    The same assertion the dimensional tests make, but through `metrics.measure`
+    -- so the number the designer puts on screen is verified, not merely the
+    geometry behind it.
+    """
+    from bulletgen.metrics import measure
+
+    spec = CARTRIDGES[slug]
+    model = assemble(slug, 0, ptype)
+    metrics = measure(model, spec, TYPES[ptype])
+    # A full wadcutter seats flush with the mouth, so its round is as long as
+    # its case: the published overall length describes the standard load for the
+    # calibre and does not apply. The overlay is right to show the shorter
+    # figure, which is why it only offers the published one to compare against
+    # on a round -- see `showMetrics` in the designer.
+    # A payload has no such notion -- what closes a shotshell is its crimp, not
+    # how deep something is seated -- so `getattr` rather than a branch on
+    # construction, which would say the same thing at more length.
+    published = (
+        spec.value("case_length")
+        if getattr(TYPES[ptype], "seated_flush", False)
+        else spec.value("overall_length")
+    )
+    assert metrics.length_mm == pytest.approx(published, abs=TOLERANCE_MM)
+    assert metrics.width_mm == pytest.approx(spec.widest_diameter, abs=TOLERANCE_MM)
+    assert metrics.mass_g > 0
+    assert metrics.triangles > 0
+
+
+@pytest.mark.parametrize("slug", CARTRIDGE_IDS)
+def test_a_measured_round_weighs_more_than_its_bullet(slug):
+    """A sanity bound that needs no second source of truth.
+
+    An assembled round is its case plus everything in it, so it cannot weigh
+    less than the payload alone -- and on a shotshell, where the case is brass
+    and plastic in one group, getting that split wrong is exactly the mistake
+    that would trip this.
+    """
+    from bulletgen.metrics import measure
+
+    spec = CARTRIDGES[slug]
+    load = representative(slug)
+    whole = measure(assemble(slug, 0, load), spec, TYPES[load])
+
+    if spec.is_shotshell:
+        from bulletgen.assembly import build_payload
+
+        inner = build_payload(spec, TYPES[load], 0)
+    else:
+        inner = build_projectile(spec, TYPES[load], 0)
+    part = measure(inner, spec, TYPES[load])
+
+    assert whole.mass_g > part.mass_g, (
+        f"{slug}: the loaded round weighs {whole.mass_g:.2f}g, no more than the "
+        f"{part.mass_g:.2f}g it is loaded with"
+    )

@@ -217,6 +217,46 @@ def signed_volume(mesh: Mesh) -> float:
     return total / 6.0
 
 
+def volume_by_material(mesh: Mesh) -> Dict[str, float]:
+    """Volume in mm^3 attributable to each material region, exactly.
+
+    Needed because a material region is *not* a closed surface -- it is a tag on
+    some faces -- so `signed_volume` cannot measure one. A shotshell's case is
+    the reason: brass head and plastic tube are a single `o` group with two
+    materials and a nine-to-one difference in density, so weighing the group at
+    one of them is out by a factor of two.
+
+    The trick is the choice of vector field. `signed_volume` uses `F = r/3`,
+    whose flux through a partial surface is the volume of the *cone from the
+    origin*, not the volume of the region -- correct in total, meaningless per
+    part. Use `F = (x, y, 0)/2` instead, which also has unit divergence, and the
+    flux through a flat annulus perpendicular to Z is exactly zero because `F`
+    has no Z component. Every material region on a lathed part is bounded by
+    exactly such annuli, so the caps that would close it contribute nothing and
+    each region's faces alone give its true solid volume.
+
+    Sums to `signed_volume` for a closed mesh, which `tests/test_geometry.py`
+    asserts rather than takes on trust.
+    """
+    out: Dict[str, float] = {}
+    verts = mesh.vertices
+    for face in mesh.faces:
+        total = 0.0
+        for i in range(1, len(face.indices) - 1):
+            ax, ay, az = verts[face.indices[0]]
+            bx, by, bz = verts[face.indices[i]]
+            cx, cy, cz = verts[face.indices[i + 1]]
+            ux, uy, uz = bx - ax, by - ay, bz - az
+            vx, vy, vz = cx - ax, cy - ay, cz - az
+            # Twice the area-weighted normal; only X and Y matter, since F has
+            # no Z component.
+            nx = uy * vz - uz * vy
+            ny = uz * vx - ux * vz
+            total += 0.25 * (nx * (ax + bx + cx) / 3.0 + ny * (ay + by + cy) / 3.0)
+        out[face.material] = out.get(face.material, 0.0) + total
+    return out
+
+
 def degenerate_faces(mesh: Mesh, min_area: float = 1e-9) -> List[int]:
     """Indices of triangles with effectively zero area, e.g. at collapsed poles."""
     verts = mesh.vertices

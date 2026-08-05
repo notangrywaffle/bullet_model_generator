@@ -34,13 +34,22 @@ from typing import Optional
 from . import build as builders
 from .cases import GROOVE_STYLES
 from .materials import (
+    DEFAULT_FINISH,
     FINISHES,
+    HULLS,
     MATERIALS,
-    SEMANTIC,
+    SEMANTIC_CASE,
+    SEMANTIC_HULL,
     resolve,
 )
 from .specs.loader import SpecError, load_cartridges, load_primers
-from .variants import from_payload, load_variants, primer_fraction, to_toml_block
+from .variants import (
+    MARKING_INKS,
+    from_payload,
+    load_variants,
+    primer_fraction,
+    to_toml_block,
+)
 
 DEFAULT_MANIFEST = "manifest.toml"
 
@@ -51,6 +60,14 @@ DESIGNER_DIR = os.path.join(
 
 def _hex(rgb) -> str:
     return "#" + "".join(f"{int(round(c * 255)):02x}" for c in rgb)
+
+
+def _ink_name(rgb) -> str:
+    """Which named ink this triple is. The catalogue speaks slugs, not RGB."""
+    for name, value in MARKING_INKS.items():
+        if tuple(value) == tuple(rgb):
+            return name
+    return "white"
 
 
 def _parts_for(spec) -> list:
@@ -97,6 +114,11 @@ def _catalogue(
                 "name": spec.name,
                 "family": spec.family,
                 "projectiles": list(plan.get(spec.slug, {}).get("projectiles", [])),
+                # The published figure the metrics overlay holds the measured
+                # one up against. Only the assembled round is comparable with
+                # it -- a bare case is a part of a round, not a short one.
+                "overallLength": spec.value("overall_length"),
+                "widestDiameter": spec.widest_diameter,
                 # The stamp layout needs to know how much of the head the
                 # primer hides, so the designer can draw the same guide.
                 # Zero on a rimfire: no primer, so the whole head takes stamp.
@@ -117,10 +139,24 @@ def _catalogue(
         "finishes": {
             name: {
                 material: _hex(resolve(material, name).diffuse)
-                for material in SEMANTIC
+                for material in SEMANTIC_CASE
             }
             for name in sorted(FINISHES)
         },
+        # The other half of what used to be one dropdown. Same shape as
+        # `finishes` deliberately, so the designer merges the two with a spread
+        # rather than special-casing either.
+        "hulls": {
+            name: {
+                material: _hex(resolve(material, DEFAULT_FINISH, name).diffuse)
+                for material in SEMANTIC_HULL
+            }
+            for name in sorted(HULLS)
+        },
+        # Named inks, served rather than mirrored: the designer needs the two
+        # hexes to draw with, and reading them from here keeps the table in one
+        # language. Adding a third ink is then a Python change alone.
+        "inks": {name: _hex([c / 255.0 for c in rgb]) for name, rgb in MARKING_INKS.items()},
         # Every concrete material, rather than the handful the projectiles
         # happened to use when this was written. A hardcoded list goes stale
         # silently: a new type with a red tip renders in the viewer's fallback
@@ -132,7 +168,22 @@ def _catalogue(
                 "name": v.name,
                 "grooveStyle": v.groove_style,
                 "finish": v.finish,
+                "hull": v.hull,
                 "cartridges": v.cartridges,
+                # Both of these were missing, and both are load-bearing: the
+                # designer could not show a shipped shell's print, and reloading
+                # a load-scoped variant silently widened it to every load.
+                "projectiles": v.projectiles,
+                "marking": {
+                    "brand": v.marking.brand,
+                    "calibre": v.marking.calibre,
+                    "detail": v.marking.detail,
+                    "fontSize": v.marking.font_size,
+                    "ink": _ink_name(v.marking.ink),
+                    "ribs": v.marking.ribs,
+                    "inkMode": v.marking.ink_mode,
+                    "sideways": v.marking.sideways,
+                },
                 "stamp": {
                     "manufacturer": v.stamp.manufacturer,
                     "calibre": v.stamp.calibre,

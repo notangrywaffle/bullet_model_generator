@@ -14,10 +14,26 @@ which is what `assembly` already does for the primer and the projectile. Two
 independently closed shells merged still satisfy the watertight check -- every
 edge is shared by exactly two faces -- so nothing has to be welded.
 
-The shape is a shallow ridged dome rather than an attempt at real folded
-material. At the scale this is viewed, what reads as a star crimp is the six
-ridges, the swirl and the flat-ish top; modelling the actual overlapping pleats
-would multiply the triangle count for detail nobody can see.
+The shape is a shallow faceted dome rather than an attempt at real folded
+material. What reads as a star crimp is a small number of flat triangular
+wedges meeting at the centre, divided by creased fold lines, sitting *below* the
+mouth of the tube. Modelling the actual overlapping pleats would multiply the
+triangle count for detail nobody can see.
+
+Two things about that were wrong at first and are worth keeping written down,
+because both are easy to reintroduce:
+
+* **The cap goes inside the bore, not on top of the tube.** It used to sit on
+  the mouth with the hull stopping at `crimp_start`, which put the fold proud of
+  the shell like a hat. On a real crimped shell the tube is the outermost thing
+  and the star is recessed below its rim, so the hull now runs the full height
+  (see `shotshell.hull_top`) and this fits within its inner wall.
+* **The wedges have to be flat and the folds have to be creases.** A cosine
+  across the petals -- which is what a genuinely faceted pyramid would give,
+  since a plane sampled around a circle varies as `cos` -- reads as an organic
+  wobble rather than as a star. What makes a facet look like a facet is the
+  crease at its edge, so the angular profile is a rounded trapezoid: flat across
+  the wedge, lifting to a bead along the fold.
 """
 
 from __future__ import annotations
@@ -42,15 +58,76 @@ LOD_RINGS = {0: 6, 1: 4}
 #: 99.9%, which is a 4.4% volume drop from tessellation alone. On a thin-walled
 #: lathed part that mostly cancels -- the bore shrinks with the outside -- but a
 #: crimp is a solid cap and nothing cancels it.
-LOD_SEGMENTS = {0: 48, 1: 18}
+#: A **target**, rounded to a multiple of the petal count by `segments_for`.
+#:
+#: It used to be a fixed number that the petal count had to divide, and that was
+#: a trap rather than a constraint: eight-point crimps are real and the spec
+#: table already allows them, but 18 % 8 is 2, so an eight-petal shell simply
+#: could not be built at lod1. Deriving the count instead means any petal count
+#: works and the fold lines still land on vertices.
+#:
+#: 72 at lod0 rather than the 48 this started with, because the fold is now a
+#: crease rather than a broad wave and a crease needs segments to round off
+#: over: at 48 a six-fold crimp had eight segments per petal, which left about
+#: two for the shoulder. lod1 stays at 18 -- the shape is barely visible there
+#: and the round has a triangle budget.
+LOD_SEGMENTS = {0: 72, 1: 18}
 
-#: How far the ridges rise and fall either side of the dome, as a fraction of
+#: How far the middle of a wedge sinks below its fold lines, as a fraction of
 #: the crimp depth.
-RIDGE = 0.16
+#:
+#: Subtracted from the dome rather than added to it, so the fold lines sit at
+#: full height and nothing can push the cap through the ceiling the recess
+#: leaves it.
+DISH = 0.50
+
+#: How much the wedge cross-section is eased away from a straight ramp, 0 for a
+#: pure triangle wave and 1 for a smoothstep.
+#:
+#: This is the number that decides whether the crimp reads as folded triangles
+#: or as a wobble, and the reason is what the *middle* of a wedge does rather
+#: than what the fold does. A ramp makes each half-wedge a plane, so adjacent
+#: halves tilt away from each other and catch the light differently, which is
+#: what the eye reads as a facet. A flat-topped profile -- which is what this
+#: was first -- gives the wedge a constant normal across its whole width, so
+#: there is no facet to see and the fold lines shade as faint scratches on what
+#: is otherwise a plain dome. Keep it low.
+FOLD_ROUND = 0.35
 
 #: How far the fold lines rotate between the rim and the centre, in radians.
-#: A real crimp is pressed in one turning pass, so the pleats lean.
-SWIRL = 0.85
+#:
+#: Zero, and kept as a named constant rather than deleted because the reason is
+#: not obvious and somebody will want to put the lean back. A real crimp is
+#: pressed in one turning pass so its pleats do lean, and this was 0.85 -- some
+#: fifty degrees of twist, which is most of why the old shape read as an organic
+#: pinwheel rather than as a star.
+#:
+#: What rules it out entirely is not taste but sampling. Radial segments are
+#: chosen so the fold lines land on vertices (see `segments_for`); a swirl means
+#: they can only do so at one radius, and everywhere else the crest falls
+#: between two of them. A broad cosine survives that -- sampled off-crest it
+#: still captures most of its amplitude -- but a narrow crease does not. At
+#: lod1 a six-fold crimp has three samples per petal, and with the lean none of
+#: them landed on the fold: the crease lost four fifths of its depth and the
+#: star quietly flattened out. Straight folds are also, for what it is worth,
+#: exactly what "six triangles" means.
+SWIRL = 0.0
+
+#: How far the very centre sinks below the top of the dome, as a fraction of the
+#: crimp depth. Where several folds meet there is more material than the space
+#: can hold, so a real crimp puckers there rather than coming to a clean point.
+DIMPLE = 0.10
+
+#: Radial fraction over which that pucker forms.
+DIMPLE_SPAN = 0.35
+
+#: How far the fold sits below the mouth of the tube, in wall thicknesses.
+#:
+#: The fold is made of the wall, so the wall is the natural scale for it. The
+#: point of the recess is that the rim of the tube should be the outermost thing
+#: on the shell -- run a fingernail across a real crimped shell and it catches
+#: on the mouth, not on the star.
+RECESS_WALLS = 1.2
 
 #: Gap between the underside of the cap and the mouth of the hull.
 #:
@@ -68,18 +145,56 @@ CLEARANCE = 0.05
 DOME = 0.55
 
 
+def segments_for(petals: int, lod: int) -> int:
+    """Radial segments for a crimp of this many petals, at this LOD.
+
+    Rounded to a multiple of `petals` so the fold lines land on vertices rather
+    than between them -- a ridge sampled off-crest is a ridge that disappears,
+    and the result would look merely a bit wrong rather than broken.
+    """
+    target = LOD_SEGMENTS[lod]
+    return max(petals * 3, petals * round(target / petals))
+
+
+def _smoothstep(edge0: float, edge1: float, value: float) -> float:
+    """Hermite interpolation, zero-derivative at both ends."""
+    if edge1 == edge0:
+        return 0.0
+    t = max(0.0, min(1.0, (value - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _fold(t: float, theta: float, petals: int) -> float:
+    """Where this point sits across its wedge: 0 at the middle, 1 on the fold.
+
+    A rounded triangle wave. The ramp is the important half of that -- it makes
+    each side of a wedge a plane, which is what gives the crimp facets to read
+    instead of a single curved surface with lines scratched on it. The rounding
+    is what keeps the fold an edge with a radius rather than a knife, and it
+    softens the middle of the wedge too, where two planes would otherwise meet
+    in a second crease nobody wants.
+    """
+    turns = petals * (theta + SWIRL * t) / (2.0 * math.pi)
+    # Explicit floor rather than `%`, matching the convention used for the hull
+    # ribs: the two behave differently on negatives and `theta` is always
+    # positive here, but the habit is worth keeping.
+    phase = turns - math.floor(turns)
+    across = abs(2.0 * phase - 1.0)
+    return across + FOLD_ROUND * (_smoothstep(0.0, 1.0, across) - across)
+
+
 def _height(t: float, theta: float, petals: int) -> float:
     """Dome height at radial fraction `t` and angle `theta`, in 0..1.
 
-    Pinned to 0 at the rim and 1 at the centre so the cap always meets the hull
-    and always reaches the top of the shell. The ridge term is faded out at both
-    ends by the sine, which is what keeps those two guarantees true -- and at
-    the centre it also has to vanish, or six different heights would meet at one
-    point on the axis.
+    Pinned to 0 at the rim so the cap always meets the hull. The fold bead is
+    faded out at both ends by the sine, which is what keeps that true -- and at
+    the centre it also has to vanish, or several different heights would meet at
+    one point on the axis.
     """
     dome = t ** DOME
-    ridge = RIDGE * math.sin(math.pi * t) * math.cos(petals * (theta + SWIRL * t))
-    return max(0.0, min(1.0, dome + ridge))
+    pucker = DIMPLE * _smoothstep(1.0 - DIMPLE_SPAN, 1.0, t)
+    dish = DISH * math.sin(math.pi * t) * (1.0 - _fold(t, theta, petals))
+    return max(0.0, min(1.0, dome - pucker - dish))
 
 
 def build_star_crimp(
@@ -88,11 +203,11 @@ def build_star_crimp(
     segments: Optional[int] = None,
     name: str = "",
 ) -> Mesh:
-    """A closed cap covering the mouth of a star-crimped hull.
+    """A closed cap folded into the mouth of a star-crimped hull.
 
-    Sits on top of the tube: its outer edge is at the hull's outer radius and
-    its rim band is one wall thickness tall, because the fold is made of the
-    tube wall and has the tube wall's thickness.
+    Sits *inside* the tube and below its rim: its outer edge is at the hull's
+    inner radius and its rim band is one wall thickness tall, because the fold
+    is made of the tube wall and has the tube wall's thickness.
     """
     if not spec.is_shotshell:
         raise SpecError(f"{spec.slug} is not a shotshell and has no crimp")
@@ -101,13 +216,17 @@ def build_star_crimp(
     if petals < 3:
         raise SpecError(f"{spec.slug}: a crimp needs at least three petals")
 
-    outer_r = spec.value("hull_outer_diameter") / 2.0
     wall = spec.value("hull_wall_thickness")
+    # Inside the bore, not across the tube: the fold is the wall turned inward,
+    # so it reaches as far as the wall's inner face and no further. Backed off
+    # by the clearance for the same reason the underside is -- these are two
+    # separate closed meshes and coincident surfaces would z-fight.
+    outer_r = spec.value("hull_outer_diameter") / 2.0 - wall - CLEARANCE
     base_z = spec.value("crimp_start") + CLEARANCE
-    top_z = spec.value("case_length")
+    top_z = spec.value("case_length") - RECESS_WALLS * wall
 
     rings = LOD_RINGS[lod]
-    seg = segments if segments is not None else LOD_SEGMENTS[lod]
+    seg = segments if segments is not None else segments_for(petals, lod)
     if seg % petals:
         raise SpecError(
             f"{spec.slug}: {seg} radial segments do not divide into {petals} "

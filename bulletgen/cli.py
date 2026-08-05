@@ -23,7 +23,7 @@ from typing import Dict, List, Optional
 from . import build as builders
 from . import bundle
 from .cases import DEFAULT_GROOVE_STYLE, GROOVE_STYLES
-from .materials import FINISHES
+from .materials import DEFAULT_FINISH, DEFAULT_HULL, FINISHES, HULLS
 from .naming import LODS
 from .specs.loader import (
     NO_PRIMER,
@@ -268,6 +268,9 @@ def _build_preview_set(args, cartridges, primers, types, plan) -> str:
         report,
     )
     _summarise(report, output, args.quiet)
+    # What every model measures, alongside the geometry it measures. Written
+    # here because this is the pass that has the built meshes in hand.
+    builders.write_metrics(output, report)
 
     # After the geometry, never before: a bundle reads the OBJs back off disk.
     bundles = bundle.write_bundles(
@@ -369,9 +372,14 @@ def cmd_list(args) -> int:
     for name in sorted(GROOVE_STYLES):
         marker = " (default)" if name == DEFAULT_GROOVE_STYLE else ""
         print(f"  {name}{marker}")
-    print("Finishes:")
+    print("Finishes (head and primer metal):")
     for name in sorted(FINISHES):
-        print(f"  {name}")
+        marker = " (default)" if name == DEFAULT_FINISH else ""
+        print(f"  {name}{marker}")
+    print("Hull colours (shotshell tube):")
+    for name in sorted(HULLS):
+        marker = " (default)" if name == DEFAULT_HULL else ""
+        print(f"  {name}{marker}")
     print("Primers:")
     for primer in primers.values():
         print(f"  {primer.slug:12} {primer.name}")

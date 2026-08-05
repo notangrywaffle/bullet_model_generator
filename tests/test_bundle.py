@@ -29,7 +29,7 @@ from bulletgen.bundle import (
     bundle_name,
     write_bundles,
 )
-from bulletgen.materials import DEFAULT_FINISH, FINISHES, write_mtl
+from bulletgen.materials import DEFAULT_FINISH, FINISHES, HULLS, write_mtl
 from bulletgen.naming import PARTS_WITH_VARIANT, ModelName
 from bulletgen.specs.loader import (
     SpecError,
@@ -128,6 +128,7 @@ def test_token_slug_is_unambiguous(pieces):
         | set(types)
         | {"case", "projectile", "primer", "round", "headstamp"}
         | set(FINISHES)
+        | set(HULLS)
     )
     assert TOKEN_SLUG not in vocabulary
     assert not any(TOKEN_SLUG in word for word in vocabulary)
@@ -141,8 +142,26 @@ def test_only_parts_carrying_case_geometry_take_the_token(manifest):
 
 
 def test_every_obj_template_has_a_sibling_mtl_template(manifest):
-    for finish in FINISHES:
-        assert set(manifest["mtl"][finish]) == {e["stem"] for e in manifest["entries"]}
+    stems = {e["stem"] for e in manifest["entries"]}
+    assert set(manifest["mtl"]) == set(FINISHES)
+    for finish, by_hull in manifest["mtl"].items():
+        assert set(by_hull) == set(HULLS), finish
+        for hull, texts in by_hull.items():
+            assert set(texts) == stems, f"{finish}/{hull}"
+
+
+def test_the_hull_axis_is_emitted_even_where_it_cannot_matter(manifest):
+    """A metallic bundle carries all five hulls, and they are identical.
+
+    Uniform on purpose. MTL deflates about 65:1, so the whole cross product
+    costs a couple of kilobytes on a bundle of well over a megabyte, and it buys
+    one shape with no conditional on either side of the language boundary. The
+    duplication is the cheap half of that trade, so assert it rather than
+    letting somebody later mistake it for an oversight.
+    """
+    assert manifest["marking"] is None, "9x19 is metallic; it has no hull"
+    texts = [manifest["mtl"][DEFAULT_FINISH][hull] for hull in HULLS]
+    assert all(t == texts[0] for t in texts)
 
 
 def test_bundle_mtl_matches_what_the_pipeline_writes(manifest, preview, pieces):
@@ -164,11 +183,18 @@ def test_bundle_mtl_matches_what_the_pipeline_writes(manifest, preview, pieces):
             # Shared parts are written at the default finish by build_shared and
             # build_primers, because one file serves every variant.
             effective = finish if entry["part"] in PARTS_WITH_VARIANT else DEFAULT_FINISH
-            buffer = io.StringIO()
-            write_mtl(materials, buffer, finish=effective, head_map=head_map)
-            assert manifest["mtl"][finish][entry["stem"]] == buffer.getvalue(), (
-                f"{entry['stem']} in {finish} does not match write_mtl"
-            )
+            for hull in HULLS:
+                buffer = io.StringIO()
+                write_mtl(
+                    materials,
+                    buffer,
+                    finish=effective,
+                    hull=hull,
+                    head_map=head_map,
+                )
+                assert (
+                    manifest["mtl"][finish][hull][entry["stem"]] == buffer.getvalue()
+                ), f"{entry['stem']} in {finish}/{hull} does not match write_mtl"
 
 
 def test_the_readme_records_the_scale_convention(manifest):

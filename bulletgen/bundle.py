@@ -41,9 +41,10 @@ import os
 import zipfile
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from .materials import DEFAULT_FINISH, FINISHES, write_mtl
+from .materials import DEFAULT_FINISH, DEFAULT_HULL, FINISHES, HULLS, write_mtl
 from .markings import band_aspect, map_size
 from .naming import (
+    MAP_ALBEDO,
     MAP_HEIGHT,
     MAP_NORMAL,
     PART_CASE,
@@ -57,6 +58,7 @@ from .naming import (
     headstamp_filename,
     marking_filename,
 )
+from .build import read_metrics
 from .specs.loader import CartridgeSpec, PrimerSpec, SpecError
 
 #: A legal slug used to build names, then swapped for the token below.
@@ -216,13 +218,21 @@ def _finish_for(delivery: ModelName, finish: str) -> str:
 def _mtl_text(
     materials: Iterable[str],
     finish: str,
+    hull: str,
     head_map: Optional[str],
     body_map: Optional[str] = None,
+    body_normal: Optional[str] = None,
 ) -> str:
-    """Delivery MTL for one model in one finish, via the one writer there is."""
+    """Delivery MTL for one model in one finish and hull, via the one writer."""
     buffer = io.StringIO()
     write_mtl(
-        materials, buffer, finish=finish, head_map=head_map, body_map=body_map
+        materials,
+        buffer,
+        finish=finish,
+        hull=hull,
+        head_map=head_map,
+        body_map=body_map,
+        body_normal=body_normal,
     )
     return buffer.getvalue()
 
@@ -243,6 +253,11 @@ def bundle_manifest(
     pairs = _model_pairs(
         spec, projectile_slugs, lods, style, primer.slug if primer else None
     )
+    # Keyed by the PREVIEW stem, because that is what names the geometry -- the
+    # delivery stem carries a variant, and a variant changes no dimension and no
+    # mass. Read off disk rather than measured here, so bundling stays free of
+    # geometry work.
+    measured = read_metrics(preview_dir)
 
     head_map = _tokenise(headstamp_filename(spec.slug, TOKEN_SLUG, MAP_HEIGHT))
     # Only a shotshell has a printed side. The name is emitted whether or not
@@ -250,13 +265,31 @@ def bundle_manifest(
     # headstamp's is: the MTL has to reference a stable filename, and an empty
     # marking simply produces a map of flat hull colour.
     body_map = (
-        _tokenise(marking_filename(spec.slug, TOKEN_SLUG))
+        _tokenise(marking_filename(spec.slug, TOKEN_SLUG, MAP_ALBEDO))
+        if spec.is_shotshell
+        else None
+    )
+    # Always named, never conditionally: which of the two maps a given variant
+    # actually ships is a property of the variant, not of the bundle, and the
+    # bundle is shared by all of them. The browser drops the `norm` line when it
+    # has no ribs to draw, exactly as it already drops `bump` for a rimfire.
+    body_normal = (
+        _tokenise(marking_filename(spec.slug, TOKEN_SLUG, MAP_NORMAL))
         if spec.is_shotshell
         else None
     )
 
     entries = []
-    mtl: Dict[str, Dict[str, str]] = {name: {} for name in sorted(FINISHES)}
+    # Keyed finish -> hull -> stem, and emitted on EVERY bundle rather than only
+    # the shotshells. On a metallic cartridge the five hull entries are
+    # byte-identical duplicates, which looks wasteful and is not: MTL is so
+    # repetitive that it deflates about 65:1, and identical copies deflate
+    # harder still, so the whole cross product costs roughly 2 KB on a 1.2 MB
+    # bundle. That buys one shape the browser can index into without a
+    # conditional, which is worth more than the two kilobytes.
+    mtl: Dict[str, Dict[str, Dict[str, str]]] = {
+        finish: {hull: {} for hull in sorted(HULLS)} for finish in sorted(FINISHES)
+    }
     for delivery, preview in pairs:
         stem = _tokenise(delivery.stem)
         entry = {
@@ -267,13 +300,18 @@ def bundle_manifest(
         }
         if delivery.projectile_type is not None:
             entry["projectile"] = delivery.projectile_type
+        metrics = measured.get(preview.stem)
+        if metrics is not None:
+            entry["metrics"] = metrics
         entries.append(entry)
 
         materials = _materials_of(preview_dir, preview)
-        for finish in mtl:
-            mtl[finish][stem] = _mtl_text(
-                materials, _finish_for(delivery, finish), head_map, body_map
-            )
+        for finish, by_hull in mtl.items():
+            effective = _finish_for(delivery, finish)
+            for hull in by_hull:
+                by_hull[hull][stem] = _mtl_text(
+                    materials, effective, hull, head_map, body_map, body_normal
+                )
 
     return {
         "cartridge": spec.slug,
@@ -292,6 +330,7 @@ def bundle_manifest(
         "marking": (
             {
                 "map": body_map,
+                "normal": body_normal,
                 "size": list(
                     map_size(
                         band_aspect(

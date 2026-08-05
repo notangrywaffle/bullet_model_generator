@@ -65,19 +65,48 @@ def test_there_is_a_shotshell_to_test():
 
 @pytest.mark.parametrize("slug", SHELLS)
 @pytest.mark.parametrize("fold", CRIMPS)
-def test_the_hull_stops_where_its_crimp_takes_over(slug, fold):
-    # A rolled mouth is part of the profile and runs the full height of the
-    # shell; a folded one stops at the crimp and a separate cap finishes it.
-    # Getting this backwards would leave a four-millimetre gap or a cap buried
-    # inside the tube, and neither shows up as a manifold error.
+def test_the_hull_runs_the_full_height_of_the_shell(slug, fold):
+    """Both crimps, and for a star that is the point.
+
+    The tube used to stop at `crimp_start` and let the cap carry the top of the
+    shell, which put the fold proud of the mouth like a hat. A real crimped
+    shell is the other way round: the rim of the tube is the outermost thing on
+    it and the star is folded down inside. Neither arrangement shows up as a
+    manifold error, so it is asserted.
+    """
     spec = CARTRIDGES[slug]
     profile = build_hull_profile(spec, _primer(slug), crimp=fold)
     top = max(p.z for p in profile.points)
     assert top == pytest.approx(hull_top(spec, fold), abs=1e-9)
-    if fold == CRIMP_ROLL:
-        assert top == pytest.approx(spec.value("case_length"), abs=1e-9)
-    else:
-        assert top == pytest.approx(spec.value("crimp_start"), abs=1e-9)
+    assert top == pytest.approx(spec.value("case_length"), abs=1e-9)
+
+
+@pytest.mark.parametrize("slug", SHELLS)
+def test_the_printed_band_still_stops_below_the_fold(slug):
+    """Running the tube higher must not carry the print up with it.
+
+    The band is whatever contiguous run shares `UV_BAND`, and `bundle.py` sizes
+    the texture from `crimp_start - head_height`. Let the run continue to the
+    mouth and the two disagree: every line lands correctly on a map of the wrong
+    proportions. The crimped collar is distorted material and is not printed on
+    anyway.
+    """
+    from bulletgen.profile import UV_BAND
+
+    spec = CARTRIDGES[slug]
+    profile = build_hull_profile(spec, _primer(slug), crimp=CRIMP_STAR)
+    modes = profile.resolved_uv_modes()
+    banded = [i for i, mode in enumerate(modes) if mode == UV_BAND]
+    assert banded, "the hull has no printed band at all"
+
+    # A material or UV tag applies to the faces generated *forward* of its
+    # point, so the run reaches the point after the last tagged one -- which is
+    # where the band actually ends and what has to line up with `crimp_start`.
+    assert profile.points[banded[0]].z == pytest.approx(
+        spec.value("head_height"), abs=1e-9
+    )
+    end = profile.points[banded[-1] + 1]
+    assert end.z == pytest.approx(spec.value("crimp_start"), abs=1e-9)
 
 
 @pytest.mark.parametrize("slug", SHELLS)
@@ -162,14 +191,30 @@ def test_the_brass_reaches_exactly_as_far_up_as_the_head_is_tall(slug):
 
 @pytest.mark.parametrize("slug", SHELLS)
 @pytest.mark.parametrize("lod", (0, 1))
-def test_the_crimp_spans_the_gap_the_hull_leaves(slug, lod):
+def test_the_crimp_is_folded_into_the_mouth_rather_than_sitting_on_it(slug, lod):
+    """Recessed below the rim, and inside the bore. Both, or it is a hat.
+
+    The fold is the tube wall turned inward, so it can reach the wall's inner
+    face and no further, and it has to finish below the mouth -- run a
+    fingernail across a real crimped shell and it catches on the rim, not on
+    the star.
+    """
     spec = CARTRIDGES[slug]
+    wall = spec.value("hull_wall_thickness")
+    bore_r = spec.value("hull_outer_diameter") / 2.0 - wall
+
     cap = build_star_crimp(spec, lod)
     lo, hi = cap.bounds()
-    assert hi[2] == pytest.approx(spec.value("case_length"), abs=1e-9)
-    assert hi[0] - lo[0] == pytest.approx(
-        spec.value("hull_outer_diameter"), abs=TOLERANCE_MM
-    ), "the cap should finish flush with the tube, not proud of or inside it"
+
+    assert hi[2] < spec.value("case_length"), "the fold stands proud of the mouth"
+    # Far enough below to read as recessed rather than as a rounding error, and
+    # not so far that the shell looks unfinished.
+    recess = spec.value("case_length") - hi[2]
+    assert 0.3 * wall < recess < 4.0 * wall, (
+        f"{slug}: the fold sits {recess:.2f}mm below a {wall:.2f}mm wall"
+    )
+    assert (hi[0] - lo[0]) / 2.0 <= bore_r + 1e-9, "the cap reaches into the wall"
+    assert (hi[0] - lo[0]) / 2.0 > bore_r - 0.5, "the cap does not fill the bore"
 
 
 @pytest.mark.parametrize("slug", SHELLS)
@@ -190,7 +235,14 @@ def test_the_fold_pattern_has_the_petals_it_claims(slug, lod):
     # discrete, and a tolerance band wide enough to be robust would straddle
     # two of them and interleave their heights. Keyed by angle so the seam
     # column, which duplicates angle zero, collapses onto its twin.
-    outer_r = spec.value("hull_outer_diameter") / 2.0
+    #
+    # Measured against the BORE, which is where the cap now reaches: the fold
+    # is the wall turned inward and stops at its inner face. Against the hull's
+    # outer radius the band below picks rings far closer to the centre than it
+    # means to, where the fold bead has legitimately faded out.
+    outer_r = spec.value("hull_outer_diameter") / 2.0 - spec.value(
+        "hull_wall_thickness"
+    )
     rings = {}
     for x, y, z in cap.vertices:
         if z <= base + 0.5:
@@ -211,7 +263,15 @@ def test_the_fold_pattern_has_the_petals_it_claims(slug, lod):
             f"ring at r={radius} has {len(heights)} samples, which {petals} "
             f"petals do not divide"
         )
-        assert max(heights) - min(heights) > 0.1, "the ridges have been flattened"
+        # Relative to the depth the fold has to work in, not an absolute
+        # millimetre: the bead is a fraction of that depth, it is faded out
+        # towards the rim, and a 26.5mm flare has a far shallower crimp than a
+        # 12-gauge. An absolute threshold passes or fails on shell size rather
+        # than on whether the folds are there.
+        depth = spec.value("case_length") - base
+        assert max(heights) - min(heights) > 0.01 * depth, (
+            "the fold lines have been flattened"
+        )
         # Rotating by one petal must land on exactly the same heights.
         step = len(heights) // petals
         rotated = heights[step:] + heights[:step]

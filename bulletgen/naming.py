@@ -272,6 +272,9 @@ MAP_HEIGHT = "height"
 MAP_NORMAL = "normal"
 MAP_KINDS = (MAP_HEIGHT, MAP_NORMAL)
 
+#: The canonical kind for a hull marking, which is colour rather than height.
+MAP_ALBEDO = "albedo"
+
 
 def headstamp_filename(
     cartridge: str, stamp: str, kind: str = MAP_HEIGHT, ext: str = "png"
@@ -293,17 +296,33 @@ def headstamp_filename(
     return f"{cartridge}_{HEADSTAMP_PART}_{stamp}{suffix}.{ext.lstrip('.')}"
 
 
-def marking_filename(cartridge: str, stamp: str, ext: str = "png") -> str:
+#: Map kinds a hull marking comes in. The albedo is canonical and takes the
+#: bare name, exactly as the headstamp's height map does.
+MARKING_KINDS = (MAP_ALBEDO, MAP_NORMAL)
+
+
+def marking_filename(
+    cartridge: str, stamp: str, kind: str = MAP_ALBEDO, ext: str = "png"
+) -> str:
     """Name a body marking map.
 
     The same shape as `headstamp_filename` and for the same reasons: it carries
     a variant but no LOD, because one map serves both poly levels.
 
-    Only one map rather than a height/normal pair, because print is not
-    impressed into the plastic -- it is ink of a different colour lying on it,
-    so there is no relief to derive a normal from. That is the one place this
-    project stores albedo, and `markings.py` says why.
+    A pair, but *inverted* from the headstamp's. The canonical map here is
+    colour, not height, because print is ink lying on the plastic rather than an
+    impression in it -- this is the one place the project stores albedo, and
+    `markings.py` says why. The normal is not derived from it: it carries the
+    ribs, which are relief the print knows nothing about. No rib height map
+    ships, because the relief holds no design information that the rib count
+    does not already hold -- the manifest field is the source of truth and the
+    map is a rendering of it.
     """
     validate_slug(cartridge, field="cartridge")
     validate_slug(stamp, field="stamp")
-    return f"{cartridge}_{MARKING_PART}_{stamp}.{ext.lstrip('.')}"
+    if kind not in MARKING_KINDS:
+        raise NamingError(
+            f"unknown marking map kind {kind!r}, expected one of {MARKING_KINDS}"
+        )
+    suffix = "" if kind == MAP_ALBEDO else f"_{kind}"
+    return f"{cartridge}_{MARKING_PART}_{stamp}{suffix}.{ext.lstrip('.')}"

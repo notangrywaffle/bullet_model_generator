@@ -127,6 +127,11 @@ projectile_length = 17.82          # 158gr round nose, mass-calibrated
 projectile_nominal_grains = 158
 projectile_density_g_cm3 = 11.2
 projectile_meplat_diameter = 2.60
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# Revolver round nose. 60% of calibre.
+projectile_tip_diameter = 5.40
 projectile_boat_tail_length = 0.0
 
 [cartridges.45-acp]
@@ -162,6 +167,11 @@ projectile_length = 16.82          # 230gr FMJ, mass-calibrated
 projectile_nominal_grains = 230
 projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 3.00  # a broad flat: the .45 is famously blunt
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# The .45 is famously blunt, but blunt is not flat: 60% of calibre.
+projectile_tip_diameter = 6.90
 projectile_boat_tail_length = 0.0
 
 [cartridges.308-win]
@@ -235,6 +245,11 @@ projectile_length = 17.19          # 158gr JSP, mass-calibrated
 projectile_nominal_grains = 158
 projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 2.20
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# Revolver round nose. 60% of calibre.
+projectile_tip_diameter = 5.50
 projectile_boat_tail_length = 0.0
 
 [cartridges.22-lr]
@@ -273,14 +288,25 @@ projectile_heel_diameter = 4.45
 projectile_heel_length = 2.80
 # 40 gr at an assumed 11.30 g/cm3 (plain lead, unjacketed). The exposed length
 # is fixed at 9.80mm by the published figures, so length = heel + exposed and
-# the mass is trimmed with the meplat instead -- a .22 round nose is genuinely
-# very blunt, which is what makes the numbers work out.
-projectile_length = 12.60          # 40gr lead round nose
+# the mass is trimmed at the tip instead -- a .22 round nose is genuinely very
+# blunt, which is what makes the numbers work out.
+#
+# Refitted from 12.60 when the nose became a tangent sphere rather than a flat
+# meplat. A dome holds less than the disc it replaces, so the bearing surface
+# grows to put the mass back: 37.3gr against a nominal 40 needed 0.60mm, which
+# is closed-form rather than searched (volume is affine in the length above the
+# nose, so dL = dV / pi r^2 lands in one step).
+projectile_length = 13.20          # 40gr lead round nose
 # The two figures the length above was fitted to, as data rather than
 # prose, so tests/test_density.py can check it instead of a reader.
 projectile_nominal_grains = 40
 projectile_density_g_cm3 = 11.3
 projectile_meplat_diameter = 3.16  # tuned to 40gr; a .22 RN really is this blunt
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# A .22 round nose is a dome, not a disc: 60% of calibre.
+projectile_tip_diameter = 3.40
 projectile_boat_tail_length = 0.0
 
 # -- rifle, existing families ---------------------------------------------
@@ -597,6 +623,12 @@ projectile_length = 31.20          # 139gr round nose, mass-calibrated
 projectile_nominal_grains = 139
 projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 3.42  # 52% of calibre -- a true round nose
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# The Type 38 ball is a ROUND NOSE, so the nose ends in a sphere rather
+# than the flat the meplat above would give. 60% of calibre.
+projectile_tip_diameter = 4.00
 projectile_boat_tail_length = 0.0  # the Type 38 round is flat-based
 
 # -- more of the same, added for the guns that fire them -------------------
@@ -761,6 +793,12 @@ projectile_length = 30.72          # 1000gr soft point, mass-calibrated
 projectile_nominal_grains = 1000
 projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 5.00  # 28% of calibre -- a very blunt round nose
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# The bluntest thing in the set -- a .700 NE soft point really is close to
+# hemispherical at the tip. 60% of calibre.
+projectile_tip_diameter = 10.70
 projectile_boat_tail_length = 0.0  # flat base
 
 [cartridges.50-bmg]
@@ -898,16 +936,25 @@ wall_thickness_base = 0.95
 flash_hole_diameter = 2.00
 # 500 gr at an assumed 10.75 g/cm3 (lead core, copper jacket) -- the standard
 # load, and what the cartridge is judged on.
-# A real 500gr .458 measures about 33.0mm, or 2.84 calibres. The meplat is what
-# gets it there: at a pointed 3.2mm the same mass wanted 36.4mm, which is 3.13
-# calibres and wrong for a bullet this blunt. 56% of calibre is in line with the
-# 6.5x50 round nose, which needed the same argument.
-projectile_length = 33.85          # 500gr soft point, mass-calibrated
+# A real 500gr .458 measures about 33.0mm, or 2.84 calibres. Bluntness is what
+# gets it there: at a pointed 3.2mm tip the same mass wanted 36.4mm, which is
+# 3.13 calibres and wrong for a bullet this shape.
+#
+# Refitted from 33.85 when the nose became a tangent sphere rather than a flat
+# meplat -- 478.8gr against a nominal 500 wanted 1.20mm more bearing surface.
+# At 35.05 it is 3.01 calibres, still in the right country for a big-bore
+# round nose and the closest the mass allows.
+projectile_length = 35.05          # 500gr soft point, mass-calibrated
 # The two figures the length above was fitted to, as data rather than
 # prose, so tests/test_density.py can check it instead of a reader.
 projectile_nominal_grains = 500
 projectile_density_g_cm3 = 10.75
 projectile_meplat_diameter = 6.50  # 56% of calibre -- a big-bore round nose
+# Superseded for the ogive nose by the tip radius below, which is what makes
+# this a round nose rather than a truncated one. Kept because the flat and
+# hollow-point types on this cartridge still read it.
+# A big-bore round nose. 60% of calibre.
+projectile_tip_diameter = 7.00
 projectile_boat_tail_length = 0.0  # flat base
 
 # -- shotshells -----------------------------------------------------------

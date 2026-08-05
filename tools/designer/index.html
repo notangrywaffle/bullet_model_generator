@@ -31,12 +31,47 @@
       <label for="manufacturer">Manufacturer <input type="text" id="manufacturer" placeholder="FEDERAL" autocomplete="off"></label>
       <label for="calibre">Calibre <input type="text" id="calibre" placeholder="left blank, uses the cartridge" autocomplete="off"></label>
       <label for="year">Year <input type="text" id="year" placeholder="12" autocomplete="off"></label>
-      <!-- Shotshells only: the third line printed down the hull. Brand and
-           gauge come from the headstamp fields above, because a maker prints
-           the same two things it stamps. This is NOT the load -- a case is
-           identical whatever is loaded into it. -->
-      <label for="marking-detail" id="marking-field">Hull marking <input type="text" id="marking-detail" placeholder="00 BUCK" autocomplete="off"></label>
       <label class="check" for="nato"><input type="checkbox" id="nato"><span>NATO cross</span></label>
+    </fieldset>
+
+    <!-- Shotshells only, and hidden outright on anything else: a metallic case
+         has no printed side and no tube to rib. The whole fieldset is the
+         hull's counterpart to Headstamp plus Stamp layout above, for the same
+         reason those exist -- you cannot judge rib pitch, or whether three
+         lines still read once they are turned sideways, from a TOML file. -->
+    <fieldset id="marking-field" hidden>
+      <legend>Hull print</legend>
+      <label for="marking-brand">Brand <input type="text" id="marking-brand" placeholder="left blank, uses the headstamp" autocomplete="off"></label>
+      <label for="marking-calibre">Gauge <input type="text" id="marking-calibre" placeholder="left blank, uses the headstamp" autocomplete="off"></label>
+      <!-- NOT the load: a case is identical whatever is loaded into it, which
+           is also why the case carries no projectile field in its name. -->
+      <label for="marking-detail">Detail <input type="text" id="marking-detail" placeholder="00 BUCK" autocomplete="off"></label>
+      <label for="marking-fontsize">Font size <span class="value" id="marking-fontsize-value">0.13</span>
+        <input type="range" id="marking-fontsize" min="0.05" max="0.35" step="0.005"></label>
+      <label for="marking-ink">Ink <select id="marking-ink"></select></label>
+      <label for="marking-ribs">Ribs <span class="value" id="marking-ribs-value">0</span>
+        <input type="range" id="marking-ribs" min="0" max="48" step="1"></label>
+      <label for="marking-inkmode">Ink lands on <select id="marking-inkmode">
+        <option value="solid">the whole tube</option>
+        <option value="crowns">the rib crowns only</option>
+      </select></label>
+      <label class="check" for="marking-sideways"><input type="checkbox" id="marking-sideways"><span>Print sideways</span></label>
+      <label for="marking-logo">Logo <input type="file" id="marking-logo" accept="image/png,image/jpeg"></label>
+      <button type="button" class="ghost" id="marking-logo-clear" hidden>Remove logo</button>
+      <!-- No width/height: unlike #flat this is not square. The drawing buffer
+           is sized at redraw from the band's proportions, which arrive with the
+           bundle and differ per cartridge and per crimp. -->
+      <canvas id="flat-marking"></canvas>
+      <p class="hint">
+        The tube unwrapped. Ribs are relief rather than geometry, so they cost
+        no polygons and look the same on the low-poly model.
+      </p>
+      <p class="hint" id="hint-logo" hidden>
+        <strong>The logo stays in your browser.</strong> It appears here and in
+        the zip you download from this page, but it is not written to
+        manifest.toml &mdash; so <code>bulletgen</code> will build this variant
+        without it.
+      </p>
     </fieldset>
 
     <fieldset>
@@ -62,10 +97,18 @@
       <legend>Case</legend>
       <label for="groove">Extractor groove <select id="groove"></select></label>
       <label for="finish">Finish <select id="finish"></select></label>
+      <label for="hull" id="hull-field" hidden
+        >Hull colour <select id="hull"></select
+      ></label>
       <p class="hint">
         Groove profile is a manufacturer trait, not a property of the cartridge:
         standards fix the groove diameter and bounds, but the corner shape is the
         shape of the form tool that cut it.
+      </p>
+      <p class="hint">
+        Finish is the metal of the head and primer; hull colour is the plastic
+        tube, and only a shotshell has one. They are separate because they vary
+        separately &mdash; orange means a flare whatever the head is drawn from.
       </p>
     </fieldset>
 
@@ -94,12 +137,7 @@
   <div class="rail-actions">
     <button id="save">Save to manifest</button>
     <button class="ghost" id="download">Download this cartridge</button>
-    <!-- Shown once a block has been generated. The textarea exists as well as
-         the clipboard write because a copy you cannot see is a copy you cannot
-         check, and navigator.clipboard can fail for reasons the page never
-         learns about. -->
-    <textarea id="toml-out" class="toml-out" rows="8" readonly spellcheck="false" hidden></textarea>
-    <button class="ghost" id="toml-download" hidden>Download the .toml instead</button>
+    <button class="ghost" id="toml-download" hidden>Download .toml</button>
     <!-- Only on a built site: every cartridge in every manufacturer variant,
          rendered by the pipeline rather than the browser. A button rather than
          a link because the set is served in pieces -- no host will hand over a
@@ -115,6 +153,10 @@
        borders; see the note on .stage in designer.css. -->
   <div class="stage">
     <canvas id="view"></canvas>
+    <!-- What the model on screen actually measures. Every number is baked by
+         Python at bundle time and only formatted here -- see bulletgen/metrics.py
+         for why measuring in JavaScript would be the wrong side of the line. -->
+    <dl class="metrics" id="metrics"></dl>
     <div class="status" id="status"></div>
   </div>
 
